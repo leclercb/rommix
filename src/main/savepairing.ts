@@ -88,8 +88,12 @@ export function contentHashOf(item: RommSave | RommState): string | null {
  * does not use is a promise about where a save is going, made to the one person
  * in a position to say no.
  */
-export function slotToSend(fileName: string, primary: string | null): string | null {
-  return primary !== null && fileName === primary ? AUTOSAVE_SLOT : null
+export function slotToSend(
+  fileName: string,
+  primary: string | null,
+  shared: string = AUTOSAVE_SLOT
+): string | null {
+  return primary !== null && fileName === primary ? shared : null
 }
 
 /**
@@ -110,9 +114,10 @@ export function pairsOnSlot(
   localName: string,
   primary: string | null,
   item: RommSave | RommState,
-  slot: string | null
+  slot: string | null,
+  shared: string = AUTOSAVE_SLOT
 ): boolean {
-  if (slot !== AUTOSAVE_SLOT || primary === null) return false
+  if (slot !== shared || primary === null) return false
   return localName === primary && sameFormat(localName, item.file_name)
 }
 

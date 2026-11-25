@@ -27,6 +27,16 @@ import type { PendingSave, SaveAsset } from './types/index.ts'
 export const AUTOSAVE_SLOT = 'autosave'
 
 /**
+ * The slot a save kept as a folder is filed under.
+ *
+ * Not the shared one: what goes up is a zip RomMix builds of a folder, which no
+ * other client reads as a save, and the slot everyone reads must not be handed
+ * an archive in place of their own save data. A slot of its own still keeps the
+ * history RomM holds for one, so an earlier copy can be gone back to.
+ */
+export const ROMMIX_SLOT = 'rommix'
+
+/**
  * When a save last changed, on the end that is ahead.
  *
  * One definition because two places need the same answer: the Saves tab prints
