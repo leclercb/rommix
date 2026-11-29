@@ -170,6 +170,23 @@ export const BIOS_REQUIREMENTS: Readonly<Record<string, BiosRequirement>> = {
     files: [{ name: 'colecovision.rom', note: 'bios.note.colecovision', required: false }],
     setupNote: 'bios.setup.colecovision'
   },
+  intellivision: {
+    files: [
+      { name: 'exec.bin', note: 'bios.note.intvExec', required: true },
+      { name: 'grom.bin', note: 'bios.note.intvGrom', required: true }
+    ]
+  },
+  channelf: {
+    // Not required: FreeChaF emulates whichever of these it cannot find.
+    files: [
+      { name: 'sl31253.bin', note: 'bios.note.channelfPsu1', required: false },
+      { name: 'sl31254.bin', note: 'bios.note.channelfPsu2', required: false },
+      { name: 'sl90025.bin', note: 'bios.note.channelf2Psu1', required: false }
+    ]
+  },
+  odyssey2: {
+    files: [{ name: 'o2rom.bin', note: 'bios.note.o2rom', required: true }]
+  },
   pcfx: {
     files: [{ name: 'pcfx.rom', note: 'bios.note.pcfx', required: true }]
   },
