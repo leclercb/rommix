@@ -408,7 +408,6 @@ export const en = {
   'bios.note.segaCdE': 'Mega-CD BIOS — Europe',
   'bios.note.segaCdJ': 'Mega-CD BIOS — Japan',
   'bios.note.dcBoot': 'Dreamcast boot ROM',
-  'bios.note.dcFlash': 'Dreamcast flash, holds the clock and region',
   'bios.note.syscard3': 'PC Engine CD System Card 3',
   'bios.note.neogeo': 'Neo Geo BIOS set',
   'bios.note.neocd': 'Neo Geo CD BIOS — CDZ model',

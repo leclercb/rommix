@@ -403,7 +403,6 @@ export const fr: Catalog = {
   'bios.note.segaCdE': 'BIOS Mega-CD — Europe',
   'bios.note.segaCdJ': 'BIOS Mega-CD — Japon',
   'bios.note.dcBoot': 'ROM de démarrage Dreamcast',
-  'bios.note.dcFlash': 'Flash Dreamcast, contient l’horloge et la région',
   'bios.note.syscard3': 'PC Engine CD System Card 3',
   'bios.note.neogeo': 'Jeu de BIOS Neo Geo',
   'bios.note.neocd': 'BIOS Neo Geo CD — modèle CDZ',

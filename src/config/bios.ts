@@ -79,10 +79,9 @@ export const BIOS_REQUIREMENTS: Readonly<Record<string, BiosRequirement>> = {
     ]
   },
   dreamcast: {
-    files: [
-      { name: 'dc_boot.bin', note: 'bios.note.dcBoot', required: true },
-      { name: 'dc_flash.bin', note: 'bios.note.dcFlash', required: true }
-    ]
+    // Not required: Flycast falls back on an emulated BIOS without the boot ROM,
+    // and creates the flash memory itself.
+    files: [{ name: 'dc_boot.bin', note: 'bios.note.dcBoot', required: false }]
   },
   pcenginecd: {
     files: [{ name: 'syscard3.pce', note: 'bios.note.syscard3', required: true }]
