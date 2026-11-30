@@ -134,8 +134,9 @@ function stemOf(name: string): string {
  * The file to launch, or null when nothing in the list qualifies.
  *
  * Anything left after the sidecars are dropped and no descriptor is found
- * falls back to the largest file: the game itself is reliably bigger than the
- * manuals and artwork shipped beside it.
+ * falls back to the largest file. Size is only asked of files that could be
+ * the game: a manual bigger than the ROM it documents is a sidecar and never
+ * a candidate.
  *
  * `system` is the ES-DE system the game belongs to, and is what excuses a
  * handful of them from the descriptor rule — see `CONTAINER_SYSTEMS` and
@@ -195,12 +196,14 @@ function chooseContainer(candidates: readonly GameFile[], format: ContainerForma
  * Is this a file the system's emulators can be handed at all?
  *
  * Only ever answers no where RomMix knows the whole set of things a game can
- * be — the container systems — or knows a thing it cannot be: a descriptor on
- * a system whose emulators take only the image. Anywhere else the answer would
- * have to be a list of every ROM extension in existence, and a game with an
- * unexpected one would be declared unplayable for no better reason than that.
+ * be — the container systems — or knows a thing it cannot be: a sidecar
+ * anywhere, or a descriptor on a system whose emulators take only the image.
+ * Anywhere else the answer would have to be a list of every ROM extension in
+ * existence, and a game with an unexpected one would be declared unplayable
+ * for no better reason than that.
  */
 export function isLaunchable(name: string, system?: string): boolean {
+  if (SIDECARS.has(extensionOf(name))) return false
   if (system !== undefined && IMAGE_ONLY_SYSTEMS.includes(system)) {
     return !DESCRIPTOR_EXTENSIONS.includes(extensionOf(name))
   }

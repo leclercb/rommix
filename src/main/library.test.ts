@@ -635,6 +635,27 @@ describe('the file handed to an emulator', () => {
 
     assert.equal(await made.library.launchTarget(installed), join(dir, 'sonic.md'))
   })
+
+  for (const [what, files, expected] of [
+    ['a manual recorded as the game gives way to the ROM', ['game.pdf', 'game.zip'], 'game.zip'],
+    ['a game of nothing but sidecars keeps its file', ['game.dat', 'game.pdf'], 'game.dat']
+  ] as const) {
+    test(what, async () => {
+      const made = manager()
+      const dir = join(made.root, 'roms', 'nes', 'game')
+      mkdirSync(dir, { recursive: true })
+      for (const name of files) writeFileSync(join(dir, name), 'bytes')
+      const installed = entry({
+        romId: 7,
+        system: 'nes',
+        isDirectory: true,
+        path: dir,
+        launchPath: join(dir, files[0])
+      })
+
+      assert.equal(await made.library.launchTarget(installed), join(dir, expected))
+    })
+  }
 })
 
 describe('a name from the server that would leave the system folder', () => {

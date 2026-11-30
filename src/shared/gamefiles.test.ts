@@ -67,6 +67,23 @@ test('with no descriptor the largest remaining file is the game', () => {
   assert.equal(chosen, 'Chrono Trigger (USA).sfc')
 })
 
+test('a manual bigger than the ROM it documents still loses', () => {
+  // The failure this prevents: RomM ships the scanned manual beside a
+  // multi-file game, and a small zipped ROM can be smaller than it — so "largest file" hands the emulator a PDF it quits on.
+  const chosen = chooseLaunchFile(
+    [
+      file('0.jpg', 3_974),
+      file('13602.pdf', 2_511_551),
+      file("Hudson's Adventure Island (USA).zip", 39_135),
+      file('big.png', 533_113)
+    ],
+    'nes'
+  )
+  assert.equal(chosen, "Hudson's Adventure Island (USA).zip")
+  assert.equal(isLaunchable('13602.pdf', 'nes'), false)
+  assert.equal(isLaunchable("Hudson's Adventure Island (USA).zip", 'nes'), true)
+})
+
 test('an extensionless file is still a candidate', () => {
   // Some dumps ship the ROM with no extension at all; dropping it would leave
   // nothing to launch.

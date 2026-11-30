@@ -543,7 +543,10 @@ export class Library extends EventEmitter {
     if (existsSync(entry.launchPath) && isLaunchable(entry.launchPath, entry.system)) {
       return entry.launchPath
     }
-    if (entry.isDirectory) return (await pickLaunchFile(entry.path, entry.system)) ?? entry.path
+    // A game with nothing better in it keeps the file it was installed with: a
+    // folder is never a thing to hand an emulator while there is a file.
+    const recorded = existsSync(entry.launchPath) ? entry.launchPath : entry.path
+    if (entry.isDirectory) return (await pickLaunchFile(entry.path, entry.system)) ?? recorded
 
     // Loose in the system folder: the game is the files the entry lists, not
     // the directory it shares with every other game on the platform.
@@ -555,7 +558,7 @@ export class Library extends EventEmitter {
       }))
     )
     const chosen = chooseLaunchFile(sized, entry.system)
-    return chosen ? join(dir, chosen) : entry.path
+    return chosen ? join(dir, chosen) : recorded
   }
 
   /**
