@@ -322,13 +322,18 @@ const RA_GAME = 900
  */
 const RA_ROM = 2
 
-/** The achievements it has, and the one the user has already earned. */
+/**
+ * The achievements it has, and the one the user has already earned — by its
+ * badge, which is what RomM names there. Different from every `ra_id` for the
+ * reason `RA_GAME` is different from every RomM id.
+ */
 const RA_ACHIEVEMENTS = [
   { ra_id: 11, title: 'First steps', points: 5, order: 0 },
   { ra_id: 12, title: 'Half way', points: 10, order: 1 },
   { ra_id: 13, title: 'All the way', points: 25, order: 2 }
 ]
-const RA_EARNED = '11'
+const badgeIdOf = (raId: number): string => `500${raId}`
+const RA_EARNED = badgeIdOf(11)
 
 /** Where a badge lives, which is an asset path like any other. */
 function badgePath(achievementId: number, locked: boolean): string {
@@ -494,7 +499,7 @@ function rom(
               points: one.points,
               num_awarded: 100,
               num_awarded_hardcore: 10,
-              badge_id: String(one.ra_id),
+              badge_id: badgeIdOf(one.ra_id),
               badge_url: null,
               badge_url_lock: null,
               badge_path: badgePath(one.ra_id, false),
@@ -666,8 +671,8 @@ const user: RommUser = {
         max_possible: RA_ACHIEVEMENTS.length,
         num_awarded: 1,
         num_awarded_hardcore: 0,
-        // Ids as strings, which is how RomM sends them and the whole reason
-        // `achievementsOf` builds its set out of strings.
+        // The badge's name, which is what RomM sends as the id. See
+        // `achievementsOf`.
         earned_achievements: [{ id: RA_EARNED, date: '2026-01-02 21:15:00', date_hardcore: '' }]
       }
     ]

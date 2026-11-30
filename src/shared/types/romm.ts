@@ -151,9 +151,9 @@ export interface RommRaGameProgression {
 /**
  * `EarnedAchievement` — one the user has, and when.
  *
- * The id is a string here and a number on the achievement it refers to, which
- * is RomM's shape rather than a mistake — see `achievementsEarned`, where the
- * two are brought together.
+ * The id is the name of the achievement's badge — `RommRaAchievement.badge_id`
+ * — and not its `ra_id`, which is RomM's shape rather than a mistake. See
+ * `achievementsOf`, where the two are brought together.
  */
 export interface RommRaEarned {
   id: string
@@ -187,6 +187,7 @@ export interface RommRaAchievement {
   title: string | null
   description: string | null
   points: number | null
+  badge_id: string | null
   badge_path: string | null
   badge_path_lock: string | null
   display_order: number | null
