@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, open, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { crc32, deflateRaw } from 'node:zlib'
@@ -71,6 +72,57 @@ export async function isZip(path: string): Promise<boolean> {
   } finally {
     await handle.close()
   }
+}
+
+/** The compression methods yauzl reads: stored and deflate. */
+const READABLE_METHODS: readonly number[] = [0, 8]
+
+/**
+ * The digest of the largest member of a zip, or null where it is compressed in
+ * a way yauzl does not read.
+ *
+ * Picked off the central directory, so the other members are never read. The
+ * first of two the same size, which is the one RomM picks. Rejects where the
+ * archive is damaged, so that a caller can tell that from one it cannot judge.
+ */
+export async function largestZipMemberDigest(
+  zipPath: string,
+  algorithm: string
+): Promise<string | null> {
+  return new Promise<string | null>((resolvePromise, rejectPromise) => {
+    // Not closed at the end of the directory, the member being read only then.
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: false }, (err, zipfile) => {
+      if (err || !zipfile) return rejectPromise(err ?? new Error(t('error.cannotOpenArchive')))
+      let largest: yauzl.Entry | null = null
+
+      const fail = (cause: unknown): void => {
+        zipfile.close()
+        rejectPromise(cause)
+      }
+      const done = (digest: string | null): void => {
+        zipfile.close()
+        resolvePromise(digest)
+      }
+
+      zipfile.on('error', fail)
+      zipfile.on('entry', (entry) => {
+        if (!largest || entry.uncompressedSize > largest.uncompressedSize) largest = entry
+        zipfile.readEntry()
+      })
+      zipfile.on('end', () => {
+        if (!largest) return fail(new Error(t('error.badZipEntry')))
+        if (!READABLE_METHODS.includes(largest.compressionMethod)) return done(null)
+        zipfile.openReadStream(largest, (streamErr, stream) => {
+          if (streamErr || !stream) return fail(streamErr ?? new Error(t('error.badZipEntry')))
+          const digest = createHash(algorithm)
+          stream.on('data', (chunk: Buffer) => digest.update(chunk))
+          stream.on('error', fail)
+          stream.on('end', () => done(digest.digest('hex')))
+        })
+      })
+      zipfile.readEntry()
+    })
+  })
 }
 
 /**

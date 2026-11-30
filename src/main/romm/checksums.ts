@@ -10,7 +10,7 @@
  */
 
 import { ARCHIVE_EXTENSIONS } from '@config/romfiles'
-import type { RommRom } from '@shared/types'
+import type { RommRom, RommRomFile } from '@shared/types'
 
 /**
  * A digest RomM holds for what is being fetched, and what produced it.
@@ -22,6 +22,12 @@ import type { RommRom } from '@shared/types'
 export interface Checksum {
   algorithm: 'md5' | 'sha1'
   expected: string
+  /**
+   * The digest may describe what is inside the file rather than the file.
+   *
+   * Only for one file of a multi-file game. See `fileChecksumOf`.
+   */
+  mayBeContents?: boolean
 }
 
 /** md5 first, sha1 beside it, or nothing. See `Checksum`. */
@@ -46,6 +52,19 @@ function fileDigestOf(rom: RommRom): Checksum | null {
   const digest = digestOf(rom)
   if (!digest) return null
   return rom.has_multiple_files || rom.files.length > 1 ? null : digest
+}
+
+/**
+ * The hash to hold one file of a multi-file game to, if any.
+ *
+ * RomM opens an archive among a game's files too, going by its name or by its
+ * bytes, and records its largest member where it can read one. The name alone
+ * therefore does not say which of the two the digest describes, and whoever
+ * holds the file to it has to try both. See `judge`.
+ */
+export function fileChecksumOf(file: Pick<RommRomFile, 'md5_hash' | 'sha1_hash'>): Checksum | null {
+  const digest = digestOf(file)
+  return digest && { ...digest, mayBeContents: true }
 }
 
 /** Is this a name RomM would have opened rather than hashed? */

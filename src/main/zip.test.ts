@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { extractZip, isZip, zipDirectory, zipFolders } from './zip.ts'
+import { createHash } from 'node:crypto'
+import { extractZip, isZip, largestZipMemberDigest, zipDirectory, zipFolders } from './zip.ts'
 
 /**
  * The zip writer, round-tripped.
@@ -141,6 +142,37 @@ for (const name of ['../escaped.txt', '/etc/rommix-escaped', 'a/../../escaped.tx
     assert.equal(await exists(join(dest, 'escaped.txt')), false, 'and nothing smuggled inside')
   })
 }
+
+test('the digest of a zip is that of its largest member', async () => {
+  const dir = scratch()
+  const source = join(dir, 'src')
+  mkdirSync(source, { recursive: true })
+  writeFileSync(join(source, 'a.txt'), 'small')
+  writeFileSync(join(source, 'b.nes'), 'the largest of them')
+  writeFileSync(join(source, 'c.txt'), 'small')
+  const archive = join(dir, 'out.zip')
+  await zipDirectory(source, archive)
+
+  assert.equal(
+    await largestZipMemberDigest(archive, 'md5'),
+    createHash('md5').update('the largest of them').digest('hex')
+  )
+})
+
+test('a zip compressed in a way yauzl does not read has no digest', async () => {
+  const dir = scratch()
+  const source = join(dir, 'src')
+  mkdirSync(source, { recursive: true })
+  writeFileSync(join(source, 'game.nes'), '0123456789')
+  const archive = join(dir, 'out.zip')
+  await zipDirectory(source, archive)
+  // The method field of the one central directory record, set to LZMA.
+  const bytes = readFileSync(archive)
+  bytes.writeUInt16LE(14, bytes.indexOf(Buffer.from('PK\x01\x02', 'latin1')) + 10)
+  writeFileSync(archive, bytes)
+
+  assert.equal(await largestZipMemberDigest(archive, 'md5'), null)
+})
 
 test('a file that is not a zip is not mistaken for one', async () => {
   const root = scratch()

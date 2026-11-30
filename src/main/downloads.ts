@@ -11,14 +11,14 @@ import {
 import { isStopped, type DownloadItem, type InstalledRom, type RommRom } from '@shared/types'
 import { fits, spaceOf } from './disk.ts'
 import { unpack, type InstallResult } from './install.ts'
-import { hashOf } from './integrity.ts'
 import { i18n, t } from './i18n.ts'
 import { log } from './log.ts'
 import { Library } from './library.ts'
 import {
   checkDeferredToUnpacking,
   CorruptDownloadError,
-  digestOf,
+  fileChecksumOf,
+  judge,
   partialPathOf,
   RommClient,
   RommError,
@@ -637,11 +637,11 @@ export class DownloadManager extends EventEmitter {
     file: RommRom['files'][number],
     destination: string
   ): Promise<boolean> {
-    const digest = digestOf(file)
+    const digest = fileChecksumOf(file)
     if (!digest) return true
     this.sayChecking(this.queue.find((entry) => entry.romId === rom.id))
-    const actual = await hashOf(destination, digest.algorithm).catch(() => null)
-    if (actual === digest.expected.toLowerCase()) return true
+    const judged = await judge(destination, digest).catch(() => null)
+    if (judged !== null && judged.verdict !== 'differs') return true
     log.warn('download', 'the file already here is not the one RomM holds, fetching it again', {
       romId: rom.id,
       fileName: file.file_name,

@@ -14,10 +14,11 @@
  */
 
 import { type WriteStream, createWriteStream } from 'node:fs'
-import { rename, rm, stat } from 'node:fs/promises'
+import { open, rename, rm, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { hashOf } from '../integrity.ts'
+import { isZip, largestZipMemberDigest } from '../zip.ts'
 import { i18n, t } from '../i18n.ts'
 import { log } from '../log.ts'
 import type { Checksum } from './checksums.ts'
@@ -385,6 +386,54 @@ export async function fetchToFile(
   return received
 }
 
+/** What the archives RomM reads inside and RomMix does not start with. */
+const UNREADABLE_MAGIC: readonly { at: number; bytes: Buffer }[] = [
+  { at: 0, bytes: Buffer.from('377abcaf271c', 'hex') }, // 7z
+  { at: 0, bytes: Buffer.from('1f8b', 'hex') }, // gzip
+  { at: 0, bytes: Buffer.from('BZh') }, // bzip2
+  { at: 257, bytes: Buffer.from('ustar') } // tar
+]
+
+/** Is this an archive RomM reads inside and RomMix cannot? */
+async function isUnreadableArchive(path: string): Promise<boolean> {
+  const handle = await open(path, 'r')
+  try {
+    const head = Buffer.alloc(262)
+    const { bytesRead } = await handle.read(head, 0, head.length, 0)
+    const read = head.subarray(0, bytesRead)
+    return UNREADABLE_MAGIC.some(({ at, bytes }) =>
+      read.subarray(at, at + bytes.length).equals(bytes)
+    )
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * Is this file the one a digest was recorded for?
+ *
+ * The file itself first, then its largest member where the digest may be that.
+ * `unknown` is an archive RomMix cannot read: the digest may well describe what
+ * is inside, so a file that does not match it is no evidence of a bad one. A
+ * damaged zip is not that, and differs.
+ */
+export async function judge(
+  path: string,
+  { algorithm, expected, mayBeContents }: Checksum
+): Promise<{ verdict: 'matches' | 'differs' | 'unknown'; actual: string }> {
+  const wanted = expected.toLowerCase()
+  const actual = await hashOf(path, algorithm)
+  if (actual === wanted) return { verdict: 'matches', actual }
+  if (!mayBeContents) return { verdict: 'differs', actual }
+
+  if (await isZip(path)) {
+    const inside = await largestZipMemberDigest(path, algorithm).catch(() => undefined)
+    if (inside === null) return { verdict: 'unknown', actual }
+    return { verdict: inside === wanted ? 'matches' : 'differs', actual }
+  }
+  return { verdict: (await isUnreadableArchive(path)) ? 'unknown' : 'differs', actual }
+}
+
 /**
  * Refuse to let a file stand unless it is the file RomM holds.
  *
@@ -401,14 +450,22 @@ export async function fetchToFile(
  * the game an archive was just unpacked into: what fails is the download
  * rather than a launch, and nothing is left to resume onto — bytes already
  * known to be wrong could only ever produce the same file again.
+ *
+ * An archive RomMix cannot read stands, with the length of the transfer as the
+ * whole of what is behind it. See `judge`.
  */
 export async function verify(
   file: string,
-  { algorithm, expected }: Checksum,
+  checksum: Checksum,
   subject: TransferSubject
 ): Promise<void> {
-  const actual = await hashOf(file, algorithm)
-  if (actual === expected.toLowerCase()) {
+  const { algorithm, expected } = checksum
+  const { verdict, actual } = await judge(file, checksum)
+  if (verdict === 'unknown') {
+    log.info('romm', 'this archive cannot be read here, so nothing checks it', { ...subject })
+    return
+  }
+  if (verdict === 'matches') {
     log.debug('romm', 'the file matches what RomM holds', { ...subject, algorithm })
     return
   }
