@@ -1,6 +1,6 @@
-import { AUTOSAVE_SLOT } from '@shared/saveassets'
+import { ROMMIX_SLOT } from '@shared/saveassets'
 import type { RommDevice, RommSave, RommState } from '@shared/types'
-import { sameFormat } from './savefiles.ts'
+import { acceptsTag, sameFormat } from './savefiles.ts'
 
 /**
  * Which copy on the server answers to which file on this disk.
@@ -12,6 +12,9 @@ import { sameFormat } from './savefiles.ts'
  * over a copy nothing compared against. Nothing in this file touches the disk
  * or the network.
  */
+
+/** Suffix marking a directory save carried as one archive. */
+export const ARCHIVE_SUFFIX = '.rommix-save.zip'
 
 /**
  * The device a copy on the server came from, where it records one.
@@ -88,8 +91,50 @@ export function contentHashOf(item: RommSave | RommState): string | null {
  * does not use is a promise about where a save is going, made to the one person
  * in a position to say no.
  */
-export function slotToSend(fileName: string, primary: string | null): string | null {
-  return primary !== null && fileName === primary ? AUTOSAVE_SLOT : null
+export function slotToSend(
+  fileName: string,
+  primary: string | null,
+  shared: string
+): string | null {
+  return primary !== null && fileName === primary ? shared : null
+}
+
+/**
+ * Is this copy a whole save folder as RomMix archives one?
+ *
+ * Known by the slot, where RomM stamps the time into the name and displaces the
+ * suffix, and by the suffix where there is no slot: a push from before folder
+ * saves had one. Any other zip under no slot is one somebody set aside, and
+ * says nothing about which folder it belongs over.
+ */
+export function isFolderArchive(item: RommSave | RommState): boolean {
+  if (item.file_name.endsWith(ARCHIVE_SUFFIX)) return true
+  return slotOf(item) === ROMMIX_SLOT && item.file_name.toLowerCase().endsWith('.zip')
+}
+
+/**
+ * The copy on the server a save folder answers to, or null where there is none.
+ *
+ * The newest this emulator could load, slotted or not, and the one a pull
+ * unpacks. A device on a RomMix from before the slot goes on sending slotless
+ * archives, so the slot alone can stand behind the copy that counts: paired on
+ * it, a push reads progress made there as already seen. The tag is asked
+ * because every emulator's archive of a game shares the one slot.
+ */
+export function folderCopyOf(
+  saves: readonly (RommSave | RommState)[],
+  tag: string,
+  alsoAccepts?: readonly string[]
+): RommSave | RommState | null {
+  const held = saves.filter((item) => {
+    const slot = slotOf(item)
+    return (
+      (slot === null || slot === ROMMIX_SLOT) &&
+      isFolderArchive(item) &&
+      acceptsTag(tag, item.emulator, alsoAccepts)
+    )
+  })
+  return held.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0] ?? null
 }
 
 /**
@@ -110,9 +155,10 @@ export function pairsOnSlot(
   localName: string,
   primary: string | null,
   item: RommSave | RommState,
-  slot: string | null
+  slot: string | null,
+  shared: string
 ): boolean {
-  if (slot !== AUTOSAVE_SLOT || primary === null) return false
+  if (slot !== shared || primary === null) return false
   return localName === primary && sameFormat(localName, item.file_name)
 }
 

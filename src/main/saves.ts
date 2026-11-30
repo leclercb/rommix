@@ -3,7 +3,7 @@ import { basename, extname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { SaveProgress } from '@shared/api'
 import { localize } from '@shared/i18n'
-import { changedAt, mayBeSentUnasked, AUTOSAVE_SLOT } from '@shared/saveassets'
+import { changedAt, mayBeSentUnasked, AUTOSAVE_SLOT, ROMMIX_SLOT } from '@shared/saveassets'
 import { SAVE_CONVENTIONS, emulatorById } from '@config/emulators'
 import type { SaveContext, SaveLocation, SavePaths } from '@config/emulators'
 import type {
@@ -43,9 +43,12 @@ import {
   timesAgree
 } from './savefiles.ts'
 import {
+  ARCHIVE_SUFFIX,
   bySlot,
   contentHashOf,
   deviceNamer,
+  folderCopyOf,
+  isFolderArchive,
   originIdOf,
   pairsOnName,
   pairsOnSlot,
@@ -123,20 +126,28 @@ const { statePattern: STATE_PATTERN } = SAVE_CONVENTIONS
  */
 const STATE_PULL_LIMIT = 5
 
-/** Suffix marking a directory save carried as one archive. */
-const ARCHIVE_SUFFIX = '.rommix-save.zip'
+/**
+ * The slot this location's save is filed under.
+ *
+ * A folder goes up as RomMix's own archive, under RomMix's slot; everything else
+ * is under the one the ecosystem shares. See `ROMMIX_SLOT`.
+ */
+function slotFor(location: SaveLocation | null | undefined): string {
+  return location?.match === 'directory' ? ROMMIX_SLOT : AUTOSAVE_SLOT
+}
 
 /**
  * Is this server copy an archive to unpack, rather than a file to write?
  *
- * RomMix marks its own with `ARCHIVE_SUFFIX`. For a `prefix` location any zip
+ * RomMix's own are known by `isFolderArchive`. For a `prefix` location any zip
  * is one: the location holds folders and nothing else, and the name is not
  * RomMix's to rely on — another client picks its own, and RomM stamps the time
  * into that of every copy it files into a slot.
  */
-function carriesArchive(location: SaveLocation, fileName: string): boolean {
-  if (fileName.endsWith(ARCHIVE_SUFFIX)) return true
-  return location.match === 'prefix' && fileName.toLowerCase().endsWith('.zip')
+function carriesArchive(location: SaveLocation, item: RommSave | RommState): boolean {
+  if (location.match === 'directory') return isFolderArchive(item)
+  if (item.file_name.endsWith(ARCHIVE_SUFFIX)) return true
+  return location.match === 'prefix' && item.file_name.toLowerCase().endsWith('.zip')
 }
 
 /**
@@ -144,13 +155,15 @@ function carriesArchive(location: SaveLocation, fileName: string): boolean {
  *
  * A location of files takes no archive: the only folder to unpack it into is
  * the one every game writes to. A `prefix` location takes nothing but one, a
- * file among its folders standing where some game's folder belongs.
+ * file among its folders standing where some game's folder belongs. A
+ * `directory` location takes no zip but RomMix's: any other is one somebody set
+ * aside, and neither unpacking it over the save nor leaving it inside is a pull.
  */
-function fitsLocation(location: SaveLocation, fileName: string): boolean {
-  const archive = carriesArchive(location, fileName)
+function fitsLocation(location: SaveLocation, item: RommSave | RommState): boolean {
+  const archive = carriesArchive(location, item)
   if (location.match === 'rom-stem') return !archive
   if (location.match === 'prefix') return archive
-  return true
+  return archive || !item.file_name.toLowerCase().endsWith('.zip')
 }
 
 /**
@@ -230,6 +243,8 @@ interface UploadBatch {
   assets: LocalAsset[]
   tag: string
   primary: string | null
+  /** The slot `primary` is filed under — see `slotFor`. */
+  slot: string
 }
 
 export class SaveSync {
@@ -560,17 +575,15 @@ export class SaveSync {
    * The one place the question is answered, because three callers ask it and a
    * slot two of them disagree about pairs a save against the wrong copy.
    *
-   * A folder save is never it. What goes up for one is a zip RomMix builds and
-   * names itself, which no other client can read as a save — putting that in
-   * the slot the ecosystem shares hands everyone else an archive instead of
-   * their save data. It also comes back unusable: RomM stamps a name with the
-   * time on every copy it files into a slot, and the archive is recognised on
-   * the way in by the suffix that stamp displaces, so the zip would be written
-   * into the save folder whole rather than unpacked into it.
+   * A folder save is it too, but under RomMix's slot — see `slotFor`. What
+   * goes up for one is a zip RomMix builds and names itself, which no other
+   * client can read as a save, so the slot the ecosystem shares is not the
+   * place for it. RomMix's slot still keeps the history, and the archive is
+   * known there by any zip name — see `isFolderArchive` — since RomM stamps the
+   * time into the name of every copy it files into one.
    *
-   * A `prefix` save is the exception, for neither reason holds: its archive is
-   * the game's folders by name, which other clients send and read too, and it is
-   * known by any zip name — see `carriesArchive`. Out of the slot, it is a save
+   * A `prefix` save is the shared slot's: its archive is the game's folders by
+   * name, which other clients send and read too. Out of the slot, it is a save
    * the clients that sync only the slot never see, Argosy among them.
    */
   private primaryOf(
@@ -579,7 +592,7 @@ export class SaveSync {
     target: SaveTarget
   ): string | null {
     if (kind === 'state') return null
-    const folders = local.find((asset) => asset.folders !== undefined)
+    const folders = local.find((asset) => asset.isDirectory)
     if (folders) return folders.fileName
     return primarySave(
       local.filter((asset) => !asset.isDirectory).map((asset) => asset.fileName),
@@ -659,9 +672,9 @@ export class SaveSync {
     const byTag = { save: false, state: false }
     /** Where each kind lands on this device, for what `fitsLocation` refuses. */
     const landsIn: { save?: SaveLocation; state?: SaveLocation } = {}
-    const cannotLand = (kind: 'save' | 'state', fileName: string): boolean => {
+    const cannotLand = (kind: 'save' | 'state', item: RommSave | RommState): boolean => {
       const location = landsIn[kind]
-      return location !== undefined && !fitsLocation(location, fileName)
+      return location !== undefined && !fitsLocation(location, item)
     }
     if (local) {
       const paths = this.locate(local)
@@ -684,6 +697,7 @@ export class SaveSync {
       }
     }
 
+    const saveSlot = slotFor(landsIn.save)
     const thisDevice = this.thisDevice()
 
     const assets: SaveAsset[] = []
@@ -705,9 +719,21 @@ export class SaveSync {
      * are called; a name is what is left for the saves that carry no slot.
      */
     const { slots, loose } = bySlot(saves)
-    for (const [slot, item] of slots) {
-      const held = primaryKey === null ? undefined : localAssets.get(primaryKey)
-      const localFile = held && pairsOnSlot(held.fileName, primary, item, slot) ? held : undefined
+    const held = primaryKey === null ? undefined : localAssets.get(primaryKey)
+    // A folder is paired by `folderCopyOf` alone, and that copy gets its row
+    // even where the newest in the slot is another emulator's.
+    const folderSave = landsIn.save?.match === 'directory'
+    const folderCopy = folderSave && tag !== null ? folderCopyOf(saves, tag, alsoAccepts) : null
+    const slotted: [string, RommSave | RommState][] = [...slots]
+    const copySlot = folderCopy && slotOf(folderCopy)
+    if (folderCopy && copySlot && slots.get(copySlot) !== folderCopy) {
+      slotted.push([copySlot, folderCopy])
+    }
+    for (const [slot, item] of slotted) {
+      const pairs = folderSave
+        ? item === folderCopy
+        : held !== undefined && pairsOnSlot(held.fileName, primary, item, slot, saveSlot)
+      const localFile = pairs ? held : undefined
       if (localFile && primaryKey) matched.add(primaryKey)
       rows.push({ kind: 'save', item, slot, localFile })
     }
@@ -715,8 +741,9 @@ export class SaveSync {
       const key = `save:${item.file_name.toLowerCase()}`
       // Skipped where the slot above already claimed it: the same file, sent
       // under its name before there was a slot to send it under.
-      const localFile = matched.has(key) ? undefined : localAssets.get(key)
-      if (localFile) matched.add(key)
+      const named = matched.has(key) ? undefined : localAssets.get(key)
+      const localFile = !folderSave ? named : item === folderCopy ? held : undefined
+      if (localFile) matched.add(folderSave && primaryKey ? primaryKey : key)
       rows.push({ kind: 'save', item, slot: null, localFile })
     }
 
@@ -756,7 +783,7 @@ export class SaveSync {
         emulator: item.emulator,
         forAnotherEmulator:
           (byTag[kind] && tag !== null && !acceptsTag(tag, item.emulator, alsoAccepts)) ||
-          cannotLand(kind, item.file_name),
+          cannotLand(kind, item),
         localPath: localFile?.path ?? null,
         localModifiedAt: localFile ? new Date(localFile.mtimeMs).toISOString() : null,
         fromThisDevice,
@@ -778,7 +805,7 @@ export class SaveSync {
         // the one it would carry: this row is about a push that has not
         // happened, and blanking either would blank exactly the rows a person
         // opened this screen to send.
-        slot: key === primaryKey ? AUTOSAVE_SLOT : null,
+        slot: key === primaryKey ? saveSlot : null,
         sizeBytes: await sizeOfAsset(file),
         // The tag it *would* carry, which is what makes the row readable: the
         // emulator column would otherwise be blank on exactly the rows that
@@ -967,17 +994,20 @@ export class SaveSync {
       // was opened from disagrees with.
       const { slots, loose } = bySlot(remote)
 
+      const saveSlot = slotFor(location)
       for (const asset of local) {
-        const shared = slots.get(AUTOSAVE_SLOT)
+        const shared = slots.get(saveSlot)
         const existing =
-          shared && pairsOnSlot(asset.fileName, primary, shared, AUTOSAVE_SLOT)
-            ? shared
-            : loose.find((item) =>
-                pairsOnName(
-                  asset.fileName,
-                  kind === 'state' ? stateNameOf(item.file_name) : item.file_name
+          kind === 'save' && location.match === 'directory'
+            ? folderCopyOf(remote, tag, paths.alsoAccepts)
+            : shared && pairsOnSlot(asset.fileName, primary, shared, saveSlot, saveSlot)
+              ? shared
+              : loose.find((item) =>
+                  pairsOnName(
+                    asset.fileName,
+                    kind === 'state' ? stateNameOf(item.file_name) : item.file_name
+                  )
                 )
-              )
         const originId = existing ? originIdOf(existing) : null
         const fromThisDevice = originId ? thisDevice.has(originId) : null
         const state = existing ? await this.compare(asset, existing, fromThisDevice) : null
@@ -994,7 +1024,7 @@ export class SaveSync {
           sizeBytes: await sizeOfAsset(asset),
           modifiedAt: new Date(asset.mtimeMs).toISOString(),
           emulator: tag,
-          slot: slotToSend(asset.fileName, primary),
+          slot: slotToSend(asset.fileName, primary, saveSlot),
           isDirectory: asset.isDirectory === true,
           replaces: existing
             ? {
@@ -1142,7 +1172,13 @@ export class SaveSync {
       if (selected.length === 0) continue
 
       for (const asset of selected) found.add(asset.path)
-      batches.push({ kind, assets: selected, tag, primary: this.primaryOf(kind, local, target) })
+      batches.push({
+        kind,
+        assets: selected,
+        tag,
+        primary: this.primaryOf(kind, local, target),
+        slot: slotFor(location)
+      })
     }
 
     const moved = await this.sendBatches(target, batches, onProgress)
@@ -1283,14 +1319,16 @@ export class SaveSync {
    * States are capped rather than paired — see `STATE_PULL_LIMIT`.
    *
    * Saves come down one per slot, the newest that slot holds, and of those
-   * only the shared one. A slot another client set aside is a save this device
-   * has no file answering to, so the only place a pull could put it is on top
-   * of the save currently being played — which is a decision, not a sync. It
-   * stays listed on the game screen, where somebody can make it.
+   * only the one this location's saves are filed under — see `slotFor`. A slot
+   * another client set aside is a save this device has no file answering to, so
+   * the only place a pull could put it is on top of the save currently being
+   * played — which is a decision, not a sync. It stays listed on the game
+   * screen, where somebody can make it.
    */
   private toPull(
     kind: 'save' | 'state',
-    usable: readonly (RommSave | RommState)[]
+    usable: readonly (RommSave | RommState)[],
+    shared: string
   ): { item: RommSave | RommState; slot: string | null }[] {
     if (kind === 'state') {
       return [...usable]
@@ -1300,9 +1338,9 @@ export class SaveSync {
     }
 
     const { slots, loose } = bySlot(usable)
-    const shared = slots.get(AUTOSAVE_SLOT)
+    const held = slots.get(shared)
     const wanted = loose.map((item) => ({ item, slot: null as string | null }))
-    if (shared) wanted.unshift({ item: shared, slot: AUTOSAVE_SLOT })
+    if (held) wanted.unshift({ item: held, slot: shared })
     return wanted
   }
 
@@ -1366,7 +1404,7 @@ export class SaveSync {
       })
     }
 
-    const fitting = usable.filter((item) => fitsLocation(location, item.file_name))
+    const fitting = usable.filter((item) => fitsLocation(location, item))
     if (fitting.length < usable.length) {
       log.info('saves', `left ${kind}s this save location cannot hold`, {
         romId: target.rom.id,
@@ -1379,7 +1417,8 @@ export class SaveSync {
     // (see `primaryOf`), and so does what another client sends for it. A zip
     // under no slot is one somebody set aside, and stays listed rather than
     // unpacked over the save being played.
-    const wanted = this.toPull(kind, fitting).filter(
+    const saveSlot = slotFor(location)
+    const wanted = this.toPull(kind, fitting, saveSlot).filter(
       (entry) => location.match !== 'prefix' || entry.slot === AUTOSAVE_SLOT
     )
     if (wanted.length === 0) return { written: 0, offered: remote.length, failed: 0 }
@@ -1395,8 +1434,7 @@ export class SaveSync {
      * calls `keepBackup`, which rotates the real save out of the copies it was
      * displaced into within three of them.
      */
-    const isArchive = (item: RommSave | RommState): boolean =>
-      carriesArchive(location, item.file_name)
+    const isArchive = (item: RommSave | RommState): boolean => carriesArchive(location, item)
     const newestArchive = wanted
       .filter((entry) => isArchive(entry.item))
       .sort((a, b) => Date.parse(b.item.updated_at) - Date.parse(a.item.updated_at))[0]
@@ -1436,7 +1474,7 @@ export class SaveSync {
       const match =
         slot === null
           ? local.find((entry) => pairsOnName(entry.fileName, name))
-          : local.find((entry) => pairsOnSlot(entry.fileName, primary, item, slot))
+          : local.find((entry) => pairsOnSlot(entry.fileName, primary, item, slot, saveSlot))
       /**
        * Where the download lands when this device has no copy of it yet.
        *
@@ -1781,14 +1819,15 @@ export class SaveSync {
     since: number
   ): Promise<UploadBatch> {
     const location = this.transferLocation(paths, kind)
-    if (!location) return { kind, assets: [], tag: '', primary: null }
+    if (!location) return { kind, assets: [], tag: '', primary: null, slot: AUTOSAVE_SLOT }
 
     const all = await this.findLocal(location, target.rom, target.romPath, kind)
     return {
       kind,
       assets: all.filter((asset) => asset.mtimeMs > since),
       tag: this.tagFor(paths, target),
-      primary: this.primaryOf(kind, all, target)
+      primary: this.primaryOf(kind, all, target),
+      slot: slotFor(location)
     }
   }
 
@@ -1810,6 +1849,7 @@ export class SaveSync {
         batch.assets,
         batch.tag,
         batch.primary,
+        batch.slot,
         run
       )
       if (batch.kind === 'save') moved.saves += count.sent
@@ -1832,6 +1872,7 @@ export class SaveSync {
     assets: readonly LocalAsset[],
     tag: string,
     primary: string | null,
+    sharedSlot: string,
     run?: SaveRun
   ): Promise<{ sent: number; failed: number }> {
     let uploaded = 0
@@ -1866,7 +1907,7 @@ export class SaveSync {
           payload = staged
         }
 
-        const slot = slotToSend(asset.fileName, primary)
+        const slot = slotToSend(asset.fileName, primary, sharedSlot)
         const sent =
           kind === 'save'
             ? await this.client.uploadSave(target.rom.id, payload, asset.fileName, tag, slot)

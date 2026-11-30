@@ -63,8 +63,8 @@ export interface SaveAsset {
    * The slot RomM pairs it under, where it has one.
    *
    * Null for a state, which RomM keeps no slot for, and for a save uploaded
-   * before slots or through the web UI. The one slot RomMix writes is named
-   * by `AUTOSAVE_SLOT`; any other belongs to another client, and the row is
+   * before slots or through the web UI. The slots RomMix writes are named by
+   * `AUTOSAVE_SLOT` and `ROMMIX_SLOT`; any other belongs to another client, and the row is
    * shown so that a save set aside elsewhere is visible here rather than
    * absent — a pull leaves it alone, having no local file it answers to.
    */
@@ -197,10 +197,11 @@ export interface PendingSave {
   /**
    * The slot the upload will be filed under, or null for one that carries none.
    *
-   * What decides whether this file is the copy another client reads back or an
-   * archive only RomMix will ever look at again — see `AUTOSAVE_SLOT`. One file
-   * per game can hold it, so the rest of a push shows null here, and that is
-   * worth seeing before sending rather than after.
+   * What decides whether this file is the copy another client reads back, or an
+   * archive only RomMix will ever look at again, filed under a
+   * separate slot — see `AUTOSAVE_SLOT` and `ROMMIX_SLOT`. One file per game can hold it, so the
+   * rest of a push shows null here, and that is worth seeing before sending
+   * rather than after.
    */
   slot: string | null
   /** True when `path` is a folder that gets zipped into one asset. */
