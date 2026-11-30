@@ -1,4 +1,5 @@
 import { createWriteStream } from 'node:fs'
+import { createHash, type Hash } from 'node:crypto'
 import { mkdir, open, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { crc32, deflateRaw } from 'node:zlib'
 import { dirname, join, resolve } from 'node:path'
@@ -71,6 +72,89 @@ export async function isZip(path: string): Promise<boolean> {
   } finally {
     await handle.close()
   }
+}
+
+/**
+ * The digests RomM may hold for a zipped file, recomputed from the archive.
+ *
+ * RomM never hashes the archive itself where it can read inside it: a zipped
+ * member of a multi-file game is recorded as its largest member's bytes, and
+ * a game it holds as one archive as every member's bytes through one digest
+ * in path order — while the content endpoint serves the archive around them
+ * either way. So the digest on such a file is not one the transferred bytes
+ * can ever match, and holding them to it refuses every such game. See
+ * `verify`.
+ *
+ * Both candidates, largest first: the two agree wherever the archive holds a
+ * single game, which is every small ROM in a zip.
+ */
+export async function zipContentDigests(zipPath: string, algorithm: string): Promise<string[]> {
+  const names = (await zipEntryNames(zipPath)).filter((name) => !name.endsWith('/')).sort()
+  if (names.length === 0) return []
+
+  const whole = createHash(algorithm)
+  let largest = { bytes: -1, digest: '' }
+  for (const name of names) {
+    const member = await hashZipEntry(zipPath, name, algorithm, whole)
+    if (member.bytes > largest.bytes) largest = member
+  }
+  const concatenated = whole.digest('hex')
+  return largest.digest === concatenated ? [concatenated] : [largest.digest, concatenated]
+}
+
+/**
+ * The bytes of one member of a zip, fed both to its own digest and to the
+ * digest of the whole archive. See `zipContentDigests`.
+ */
+function hashZipEntry(
+  zipPath: string,
+  name: string,
+  algorithm: string,
+  whole: Hash
+): Promise<{ bytes: number; digest: string }> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (err, zipfile) => {
+      if (err || !zipfile) return rejectPromise(err ?? new Error(t('error.cannotOpenArchive')))
+      // Settled once: `close` is what ends an archive left unread, and it is
+      // safe to call on one yauzl already closed itself.
+      let settled = false
+      const settle = (finish: () => void): void => {
+        if (settled) return
+        settled = true
+        zipfile.close()
+        finish()
+      }
+
+      zipfile.on('error', (cause) => settle(() => rejectPromise(cause)))
+      zipfile.on('entry', (entry) => {
+        if (entry.fileName !== name) {
+          zipfile.readEntry()
+          return
+        }
+        zipfile.openReadStream(entry, (streamErr, stream) => {
+          if (streamErr || !stream) {
+            settle(() => rejectPromise(streamErr ?? new Error(t('error.badZipEntry'))))
+            return
+          }
+          const member = createHash(algorithm)
+          let bytes = 0
+          stream.on('data', (chunk: Buffer) => {
+            bytes += chunk.length
+            member.update(chunk)
+            whole.update(chunk)
+          })
+          stream.on('error', (cause) => settle(() => rejectPromise(cause)))
+          stream.on('end', () =>
+            settle(() => resolvePromise({ bytes, digest: member.digest('hex') }))
+          )
+        })
+      })
+      // The listing this name came from is the archive itself, so reaching the
+      // end without meeting it means the file changed underfoot.
+      zipfile.on('end', () => settle(() => rejectPromise(new Error(t('error.badZipEntry')))))
+      zipfile.readEntry()
+    })
+  })
 }
 
 /**

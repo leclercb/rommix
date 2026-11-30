@@ -24,7 +24,10 @@ export const SIDECAR_EXTENSIONS: readonly string[] = [
   '.ccd',
   '.jpg',
   '.jpeg',
-  '.png'
+  '.png',
+  // The scanned manual RomM ships beside a multi-file game, which is routinely
+  // larger than the ROM it documents.
+  '.pdf'
 ]
 
 /**

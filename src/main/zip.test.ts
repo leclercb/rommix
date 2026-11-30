@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { extractZip, isZip, zipDirectory, zipFolders } from './zip.ts'
+import { extractZip, isZip, zipContentDigests, zipDirectory, zipFolders } from './zip.ts'
 
 /**
  * The zip writer, round-tripped.
@@ -141,6 +141,35 @@ for (const name of ['../escaped.txt', '/etc/rommix-escaped', 'a/../../escaped.tx
     assert.equal(await exists(join(dest, 'escaped.txt')), false, 'and nothing smuggled inside')
   })
 }
+
+test('a zip of one game has a single digest, the game itself', async () => {
+  const dir = scratch()
+  const source = join(dir, 'src')
+  mkdirSync(source, { recursive: true })
+  writeFileSync(join(source, 'game.nes'), '0123456789')
+
+  const archive = join(dir, 'out.zip')
+  await zipDirectory(source, archive)
+
+  assert.deepEqual(await zipContentDigests(archive, 'md5'), ['781e5e245d69b566979b86e28d23f2c7'])
+})
+
+test('the digests of a zip are its largest member, then every member in path order', async () => {
+  const dir = scratch()
+  const source = join(dir, 'src')
+  mkdirSync(source, { recursive: true })
+  // The larger one written first, so archive order and path order disagree.
+  writeFileSync(join(source, 'b.dat'), 'BBBBB')
+  writeFileSync(join(source, 'a.dat'), 'AAA')
+
+  const archive = join(dir, 'out.zip')
+  await zipDirectory(source, archive)
+
+  assert.deepEqual(await zipContentDigests(archive, 'md5'), [
+    '87c7d4068be07d390a1fffd21bf1e944',
+    '4750fd96ff0be12e480d85de08b5773f'
+  ])
+})
 
 test('a file that is not a zip is not mistaken for one', async () => {
   const root = scratch()

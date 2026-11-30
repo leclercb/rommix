@@ -18,6 +18,7 @@ import { rename, rm, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { hashOf } from '../integrity.ts'
+import { isZip, zipContentDigests } from '../zip.ts'
 import { i18n, t } from '../i18n.ts'
 import { log } from '../log.ts'
 import type { Checksum } from './checksums.ts'
@@ -386,6 +387,27 @@ export async function fetchToFile(
 }
 
 /**
+ * Whether the bytes on disk are what a digest describes, reading inside a
+ * zip where the digest does.
+ *
+ * A digest on an archive describes its contents rather than the archive, so
+ * a zipped game matches by what is inside it where a plain file matches by
+ * itself. Both are the same promise — the transfer arrived intact — which is
+ * why this is one function called from the transfer and from the check for a
+ * file already here, rather than two copies of the fallback.
+ */
+export async function matchesChecksum(
+  path: string,
+  { algorithm, expected }: Checksum
+): Promise<boolean> {
+  const wanted = expected.toLowerCase()
+  if ((await hashOf(path, algorithm).catch(() => null)) === wanted) return true
+  if (!(await isZip(path).catch(() => false))) return false
+  const contents = await zipContentDigests(path, algorithm).catch(() => null)
+  return contents !== null && contents.includes(wanted)
+}
+
+/**
  * Refuse to let a file stand unless it is the file RomM holds.
  *
  * A ROM whose bytes are wrong starts, runs and corrupts a save, or does not
@@ -407,11 +429,19 @@ export async function verify(
   { algorithm, expected }: Checksum,
   subject: TransferSubject
 ): Promise<void> {
-  const actual = await hashOf(file, algorithm)
-  if (actual === expected.toLowerCase()) {
+  // No digest is no check: RomM records none for a file it never scanned, and
+  // refusing the transfer would leave the game unfetchable for it.
+  if (!expected) {
+    log.debug('romm', 'RomM holds no hash for this file, taking it as it stands', {
+      ...subject
+    })
+    return
+  }
+  if (await matchesChecksum(file, { algorithm, expected })) {
     log.debug('romm', 'the file matches what RomM holds', { ...subject, algorithm })
     return
   }
+  const actual = await hashOf(file, algorithm).catch(() => null)
   await rm(file, { force: true }).catch(() => undefined)
   log.error('romm', 'the file that arrived is not the one RomM holds', undefined, {
     ...subject,

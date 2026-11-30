@@ -25,7 +25,7 @@ export {
   refusedUs,
   sendFailure
 } from './errors.ts'
-export { checkDeferredToUnpacking, checksumOf, digestOf } from './checksums.ts'
+export { checkDeferredToUnpacking, checksumOf, digestOf, fileChecksumOf } from './checksums.ts'
 export { atLeast, isComparable, MINIMUM_SERVER_VERSION } from './version.ts'
-export { partialPathOf, verify } from './transfer.ts'
+export { matchesChecksum, partialPathOf, verify } from './transfer.ts'
 export type { DownloadProgress, TransferOptions } from './transfer.ts'

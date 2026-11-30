@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, describe, test } from 'node:test'
-import { mkdtempSync, readdirSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  existsSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:https'
@@ -20,6 +28,7 @@ import {
   MINIMUM_SERVER_VERSION
 } from './romm/index.ts'
 import type { Store } from './store.ts'
+import { zipDirectory } from './zip.ts'
 
 /**
  * The RomM client, against a server that only exists in this file.
@@ -963,6 +972,120 @@ describe('checking what arrived against what RomM holds', () => {
 
     assert.equal(existsSync(destination), false)
     assert.equal(existsSync(`${destination}.part`), false)
+  })
+
+  test('a zipped file of a game is judged by the game inside the zip', async () => {
+    const { store } = fakeStore()
+    // What RomM records for an archive is the hash of its contents, while its
+    // content endpoint serves the archive: holding the transfer to the digest
+    // refused every zipped game in the library. See issue #61.
+    const source = join(scratch(), 'source')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, 'Adventure Island (USA).nes'), '0123456789')
+    const zipped = join(scratch(), 'game.zip')
+    await zipDirectory(source, zipped)
+    const served = readFileSync(zipped)
+    serve(() => new Response(served))
+    const destination = join(scratch(), 'Adventure Island (USA).zip')
+
+    await new RommClient(store).downloadRomFile(
+      {
+        id: 843,
+        rom_id: 13074,
+        file_name: 'Adventure Island (USA).zip',
+        file_size_bytes: served.length,
+        md5_hash: '781e5e245d69b566979b86e28d23f2c7'
+      } as RommRomFile,
+      destination,
+      () => undefined,
+      new AbortController().signal
+    )
+
+    // The archive itself, kept as it arrived: the check read inside it.
+    assert.deepEqual(readFileSync(destination), served)
+  })
+
+  test('a zipped file holding something else is thrown away like any other', async () => {
+    const { store } = fakeStore()
+    const source = join(scratch(), 'source')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, 'Adventure Island (USA).nes'), '9876543210')
+    const zipped = join(scratch(), 'game.zip')
+    await zipDirectory(source, zipped)
+    serve(() => new Response(readFileSync(zipped)))
+    const destination = join(scratch(), 'Adventure Island (USA).zip')
+
+    await assert.rejects(
+      new RommClient(store).downloadRomFile(
+        {
+          id: 843,
+          rom_id: 13074,
+          file_name: 'Adventure Island (USA).zip',
+          file_size_bytes: 10,
+          md5_hash: '781e5e245d69b566979b86e28d23f2c7'
+        } as RommRomFile,
+        destination,
+        () => undefined,
+        new AbortController().signal
+      ),
+      RommError
+    )
+
+    assert.equal(existsSync(destination), false)
+    assert.equal(existsSync(`${destination}.part`), false)
+  })
+
+  test('a zip of several files is judged by its largest member', async () => {
+    const { store } = fakeStore()
+    const source = join(scratch(), 'source')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, 'small.txt'), 'x')
+    writeFileSync(join(source, 'big.nes'), '0123456789abcdef')
+    const zipped = join(scratch(), 'game.zip')
+    await zipDirectory(source, zipped)
+    const served = readFileSync(zipped)
+    serve(() => new Response(served))
+    const destination = join(scratch(), 'game.zip')
+
+    await new RommClient(store).downloadRomFile(
+      {
+        id: 844,
+        rom_id: 140,
+        file_name: 'game.zip',
+        file_size_bytes: served.length,
+        md5_hash: '4032af8d61035123906e58e067140cc5'
+      } as RommRomFile,
+      destination,
+      () => undefined,
+      new AbortController().signal
+    )
+
+    assert.deepEqual(readFileSync(destination), served)
+  })
+
+  test('an archive RomMix cannot open is taken as it arrives', async () => {
+    const { store } = fakeStore()
+    const destination = join(scratch(), 'game.7z')
+    // RomM records what is inside the archives it opens, so a digest on one
+    // RomMix cannot open describes nothing transferred. Refusing it would
+    // leave the game unfetchable; the transfer's length is what stands behind
+    // it instead, the same as an archive the whole-game path installs unopened.
+    serve(() => new Response('bytes no digest describes'))
+
+    await new RommClient(store).downloadRomFile(
+      {
+        id: 845,
+        rom_id: 141,
+        file_name: 'game.7z',
+        file_size_bytes: 25,
+        md5_hash: '781e5e245d69b566979b86e28d23f2c7'
+      } as RommRomFile,
+      destination,
+      () => undefined,
+      new AbortController().signal
+    )
+
+    assert.equal(readFileSync(destination, 'utf8'), 'bytes no digest describes')
   })
 
   test('a ROM RomM holds archived is not judged against the hash of its contents', async () => {

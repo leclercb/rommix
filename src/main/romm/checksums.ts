@@ -10,7 +10,7 @@
  */
 
 import { ARCHIVE_EXTENSIONS } from '@config/romfiles'
-import type { RommRom } from '@shared/types'
+import type { RommRom, RommRomFile } from '@shared/types'
 
 /**
  * A digest RomM holds for what is being fetched, and what produced it.
@@ -46,6 +46,27 @@ function fileDigestOf(rom: RommRom): Checksum | null {
   const digest = digestOf(rom)
   if (!digest) return null
   return rom.has_multiple_files || rom.files.length > 1 ? null : digest
+}
+
+/**
+ * The hash to hold one file of a multi-file game to, if any.
+ *
+ * The file's own — except where the file is an archive RomMix cannot open.
+ * RomM records what is inside those rather than the bytes the endpoint
+ * serves, so the digest describes nothing arriving, and holding the transfer
+ * to it refuses every such file. Zips stay checked: `verify` reads inside
+ * those. The rest arrive like an archive the whole-game path installs
+ * unopened, with the transfer's length as the whole of what stands behind
+ * them. See `checkDeferredToUnpacking`.
+ */
+export function fileChecksumOf(
+  file: Pick<RommRomFile, 'file_name' | 'md5_hash' | 'sha1_hash'>
+): Checksum | null {
+  const digest = digestOf(file)
+  if (!digest) return null
+  const name = file.file_name.toLowerCase()
+  if (name.endsWith('.zip')) return digest
+  return isArchive(file.file_name) ? null : digest
 }
 
 /** Is this a name RomM would have opened rather than hashed? */

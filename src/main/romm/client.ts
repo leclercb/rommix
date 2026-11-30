@@ -33,7 +33,7 @@ import type {
 import { log } from '../log.ts'
 import { t } from '../i18n.ts'
 import type { Store } from '../store.ts'
-import { checksumOf, digestOf, unpackedChecksumOf } from './checksums.ts'
+import { checksumOf, digestOf, fileChecksumOf, unpackedChecksumOf } from './checksums.ts'
 import { DeviceRegistry } from './devices.ts'
 import {
   RommError,
@@ -1024,6 +1024,22 @@ export class RommClient {
     signal: AbortSignal,
     options: TransferOptions = {}
   ): Promise<void> {
+    // The file's own hash, which is the one worth having: a game fetched this
+    // way is fetched this way *because* it is large enough to be worth
+    // resuming, and every one of its files crosses the network on its own.
+    //
+    // Except where the file is an archive RomMix cannot open: RomM records
+    // what is inside those rather than the bytes the endpoint serves, so the
+    // file's own hash describes nothing arriving. Zips stay checked — `verify`
+    // reads inside those — and the rest go unchecked, the same as an archive
+    // the whole-game path installs unopened.
+    const checksum = fileChecksumOf(file)
+    if (!checksum && digestOf(file)) {
+      log.info('romm', 'this archive cannot be opened here, so nothing checks it', {
+        romId: file.rom_id,
+        fileName: file.file_name
+      })
+    }
     await fetchToFile(
       this.transport,
       this.fileContentPath(file),
@@ -1032,10 +1048,7 @@ export class RommClient {
       { kind: 'file', romId: file.rom_id, fileName: file.file_name },
       onProgress,
       signal,
-      // The file's own hash, which is the one worth having: a game fetched this
-      // way is fetched this way *because* it is large enough to be worth
-      // resuming, and every one of its files crosses the network on its own.
-      { verify: digestOf(file) ?? undefined, ...options }
+      { verify: checksum ?? undefined, ...options }
     )
   }
 
