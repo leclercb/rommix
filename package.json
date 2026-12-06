@@ -34,7 +34,7 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "lucide-react": "^1.84.0",
+    "lucide-react": "^1.87.0",
     "qrcode-generator": "^2.0.4",
     "undici": "^8.14.0",
     "yauzl": "^3.4.0"
