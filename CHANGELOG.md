@@ -4,6 +4,21 @@ Newest first. `npm run release` adds the entry for a version, falling back to th
 commit subjects and ids since the previous tag — so write the section by hand
 before releasing if you want prose instead. See [Releasing](README.md#releasing).
 
+## 0.27.0 — 2026-12-06
+
+- chore: update the dependencies (a24aab2)
+- fix: match earned achievements by badge (5a735aa)
+- fix: never launch a PDF manual (fba7ccc)
+- fix: verify zipped files of multi-file games (04c491e)
+- feat: file folder saves under a rommix slot (793106d)
+- chore: update the dependencies (146bd68)
+- feat: list BIOS files for three more systems (cfd5346)
+- fix: correct the Dreamcast BIOS list (e7633f3)
+- feat: sync 3DS saves by title id (922dd39)
+- test(app): cover the Play on RomM chooser (5840ecb)
+- feat: merge the RomM play buttons into one (c4a277c)
+- fix: keep the last update check across restarts (4284daa)
+
 ## 0.26.0 — 2026-11-24
 
 - fix: draw test:app on Xvfb in a Wayland session (cee8ac4)
