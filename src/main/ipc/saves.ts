@@ -77,21 +77,25 @@ export function registerSaveIpc(rommix: RomMixApp, handle: Handle): void {
    * than uploading what it is handed — the list came from this process in the
    * first place, and a path is not something the renderer gets to invent.
    */
-  handle('saves:pushSelected', async (romId: number, paths: string[]): Promise<SaveSyncResult> => {
-    const result = await saveSync.pushSelected(
-      await saveContext(rommix, romId),
-      paths,
-      saveProgress(rommix)
-    )
-    // Approving the list is not the same as the list having gone. `uploadAssets`
-    // carries on past a file the server refused, so this resolves with a count
-    // of what failed — and because `previewPush` succeeded there is no record
-    // from the way in for `recheckUnsentSaves` to find, so without this the
-    // files sit on the disk with one transient toast as their only trace.
-    if (result.failed > 0) rommix.noteUnsentSaves(romId, 0)
-    await rommix.recheckUnsentSaves(romId)
-    return result
-  })
+  handle(
+    'saves:pushSelected',
+    async (romId: number, paths: string[], keepMine?: boolean): Promise<SaveSyncResult> => {
+      const result = await saveSync.pushSelected(
+        await saveContext(rommix, romId),
+        paths,
+        saveProgress(rommix),
+        keepMine === true
+      )
+      // Approving the list is not the same as the list having gone. `uploadAssets`
+      // carries on past a file the server refused, so this resolves with a count
+      // of what failed — and because `previewPush` succeeded there is no record
+      // from the way in for `recheckUnsentSaves` to find, so without this the
+      // files sit on the disk with one transient toast as their only trace.
+      if (result.failed > 0) rommix.noteUnsentSaves(romId, 0)
+      await rommix.recheckUnsentSaves(romId)
+      return result
+    }
+  )
 
   /**
    * Delete one save or state from one end of the sync — this device, or RomM.

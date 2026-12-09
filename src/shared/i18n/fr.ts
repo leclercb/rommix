@@ -616,6 +616,11 @@ export const fr: Catalog = {
   'saves.pushed_one': '{count} fichier envoyé à RomM',
   'saves.pushed_other': '{count} fichiers envoyés à RomM',
   'saves.nothingSent': 'Rien n’a été envoyé',
+  'saves.branched':
+    'Un autre appareil a sauvegardé en premier : votre sauvegarde est conservée sur RomM comme branche, et celle de l’autre appareil reste la version courante.',
+  'saves.keepMine': 'Garder la mienne',
+  'saves.keepMineHint':
+    'Fait de la sauvegarde de cet appareil la version courante sur RomM. Celle de l’autre appareil reste dans l’historique.',
   'saves.noAskAgain': 'Les sauvegardes seront envoyées sans demander',
   'saves.deleted': '{file} supprimé {where}',
   // -- ce qu'un émulateur donné ne peut pas synchroniser, et ce qu'il attend --

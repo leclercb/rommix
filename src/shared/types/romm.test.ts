@@ -289,8 +289,19 @@ describe('the transcription', () => {
     // `RomQuery` is the exception and stays one: query parameters are not a
     // response body, and RomM describes them per endpoint rather than as a
     // schema of their own.
+    //
+    // The channel types are the other, for now: they transcribe a RomM newer
+    // than any document under `schema/`, so no version can speak for them yet.
+    // Each leaves this list the day that version is fetched and its schemas are
+    // cited.
     const unbound = all.filter((one) => one.cites.length === 0).map((one) => one.name)
-    assert.deepEqual(unbound, ['RomQuery'])
+    assert.deepEqual(unbound, [
+      'RommSnapshotSave',
+      'RommSnapshot',
+      'RommChannel',
+      'RommSnapshotConflict',
+      'RomQuery'
+    ])
   })
 })
 

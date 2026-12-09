@@ -54,14 +54,14 @@ export function PushPreviewList({ files }: { files: PendingSave[] }): JSX.Elemen
                 <Icon name="emulator" size={14} />
                 {file.emulator}
               </span>
-              {/* The slot it is going into, beside the tag it will carry — the
+              {/* The channel it is going into, beside the tag it will carry — the
                   same pair the Saves tab puts on the same file, and the
                   difference between a copy the rest of the ecosystem reads back
                   and one filed where only RomMix will look again. */}
-              {file.slot ? (
-                <span className="chip chip--icon chip--slot">
-                  <Icon name="slot" size={14} />
-                  {file.slot}
+              {file.channel ? (
+                <span className="chip chip--icon chip--channel">
+                  <Icon name="channel" size={14} />
+                  {file.channel}
                 </span>
               ) : null}
               <span className="chip chip--icon">

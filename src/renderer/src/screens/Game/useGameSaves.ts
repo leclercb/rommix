@@ -39,6 +39,14 @@ export function useGameSaves(
    */
   beginPush: (alwaysAsk?: boolean) => Promise<void>
   sendPush: (preview: SavePushPreview, stopAsking?: boolean) => Promise<void>
+  /**
+   * True once a push has been kept as a branch, because another device saved
+   * first, and until it is answered — by `keepMine` or by pulling the other
+   * device's save, which is what the pull button already does.
+   */
+  branched: boolean
+  /** Push this device's saves again, on top of the one another device made. */
+  keepMine: () => Promise<void>
   deleteAsset: (asset: SaveAsset, scope: SaveDeleteScope) => Promise<void>
   /**
    * The push waiting on an answer — from the button, or handed back by a launch
@@ -61,6 +69,7 @@ export function useGameSaves(
   const [progress, setProgress] = useState<SaveProgress | null>(null)
   const [confirmingPush, setConfirmingPush] = useState<SavePushPreview | null>(null)
   const [deleting, setDeleting] = useState<SaveAsset | null>(null)
+  const [branched, setBranched] = useState(false)
 
   /**
    * This game's saves on both sides, refetched after every pull or push so the
@@ -87,6 +96,7 @@ export function useGameSaves(
 
   useEffect(() => {
     setAssets(null)
+    setBranched(false)
     void reload()
   }, [reload])
 
@@ -147,7 +157,11 @@ export function useGameSaves(
           'warn',
           to
         )
+      } else if (result.branched) {
+        setBranched(true)
+        notify(t('saves.branched'), 'warn', to)
       } else {
+        if (direction === 'pull') setBranched(false)
         const moved = result.saves + result.states
         notify(
           moved === 0
@@ -230,14 +244,58 @@ export function useGameSaves(
         preview.files.map((file) => file.path)
       )
       const moved = result.saves + result.states
+      if (result.branched) setBranched(true)
       // The same order as above: a refusal outranks the count, which cannot
       // describe it.
       const wrong =
         result.skippedReason ??
-        (result.failed > 0 ? t('error.savesNotSent', { count: result.failed }) : null)
+        (result.failed > 0
+          ? t('error.savesNotSent', { count: result.failed })
+          : result.branched
+            ? t('saves.branched')
+            : null)
       notify(
         wrong ?? (moved === 0 ? t('saves.nothingSent') : t('saves.pushed', { count: moved })),
         wrong || moved === 0 ? 'warn' : 'ok',
+        subject()
+      )
+      await reload()
+    } catch {
+      // Reported centrally.
+    } finally {
+      setBusy(false)
+      setProgress(null)
+    }
+  }
+
+  /**
+   * Answer a branch with "mine": send this device's saves again, naming the
+   * server's current as the one they build on.
+   *
+   * The files are read afresh from the preview rather than remembered from the
+   * push that branched, since a branch leaves them unstamped and so still
+   * pending. Saves alone, because a state has no channel to be current in.
+   */
+  const keepMine = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const preview = await window.rommix.saves.pushPreview(romId)
+      const paths = preview.files.filter((file) => file.kind === 'save').map((file) => file.path)
+      if (paths.length === 0) {
+        setBranched(false)
+        notify(t('saves.nothingSent'), 'warn', subject())
+        return
+      }
+      const result = await window.rommix.saves.pushSelected(romId, paths, true)
+      const moved = result.saves
+      setBranched(Boolean(result.branched))
+      notify(
+        result.failed > 0
+          ? t('error.savesNotSent', { count: result.failed })
+          : moved === 0
+            ? t('saves.nothingSent')
+            : t('saves.pushed', { count: moved }),
+        result.failed > 0 || moved === 0 ? 'warn' : 'ok',
         subject()
       )
       await reload()
@@ -288,6 +346,8 @@ export function useGameSaves(
     confirmingPush,
     setConfirmingPush,
     deleting,
-    setDeleting
+    setDeleting,
+    branched,
+    keepMine
   }
 }

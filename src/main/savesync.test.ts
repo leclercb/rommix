@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SaveProgress } from '@shared/api'
 import type { EmulatorState } from '@config/emulators'
-import type { RommDevice, RommRom, RommSave, RommState } from '@shared/types'
+import type { RommChannel, RommDevice, RommRom, RommSave, RommState } from '@shared/types'
 import { RommError, type RommClient } from './romm/index.ts'
 import { SaveSync, type SaveTarget } from './saves.ts'
 import { extractZip, zipDirectory } from './zip.ts'
@@ -58,7 +58,8 @@ const rom = {
   fs_name: 'Sonic the Hedgehog (USA).md',
   fs_name_no_ext: 'Sonic the Hedgehog (USA)',
   platform_slug: 'genesis',
-  platform_fs_slug: 'megadrive'
+  platform_fs_slug: 'megadrive',
+  files: [{ id: 70, file_name: 'Sonic the Hedgehog (USA).md' }]
 } as RommRom
 
 /** The bytes the download stub sends, named so the fixtures can size to it. */
@@ -113,6 +114,10 @@ function setUp(
     archive?: Record<string, string>
     /** How many bytes arrive before the connection drops. See `download`. */
     breakAfter?: number
+    /** The server's channels, which is also what says it keeps them. */
+    channels?: RommChannel[]
+    /** Whether every snapshot pushed loses a race and is kept as a branch. */
+    branches?: boolean
   } = {}
 ): {
   sync: SaveSync
@@ -124,8 +129,19 @@ function setUp(
   /** What was sent, with the bytes: the staged file is gone once the upload returns. */
   uploaded: { fileName: string; from: string; slot: string | null; bytes: Buffer }[]
   deleted: number[]
+  /** What went up as a snapshot, with the bytes. */
+  pushed: {
+    fileName: string
+    channel: { id: string | null; label: string }
+    expectedCurrentId: number | null | undefined
+    shape: string
+    bytes: Buffer
+  }[]
+  deletedChannels: string[]
   /** The ids of the saves downloaded, in order. */
   fetched: number[]
+  /** The snapshots this device told the server it holds, in order. */
+  held: number[]
   store: Store
 } {
   const home = scratch()
@@ -137,7 +153,10 @@ function setUp(
 
   const uploaded: { fileName: string; from: string; slot: string | null; bytes: Buffer }[] = []
   const deleted: number[] = []
+  const pushed: ReturnType<typeof setUp>['pushed'] = []
+  const deletedChannels: string[] = []
   const fetched: number[] = []
+  const held: number[] = []
 
   /** What the server hands over: a file's contents, or a zip of a folder. */
   const download = async (to: string): Promise<void> => {
@@ -167,6 +186,31 @@ function setUp(
     throw options.serverSays as Error
   }
   const client = {
+    supportsChannels: async () => options.channels !== undefined,
+    rom: async () => rom,
+    channels: async () => options.channels ?? [],
+    pushSnapshot: async (push: {
+      channel: { id: string | null; label: string }
+      expectedCurrentId?: number | null
+      fileName: string
+      filePath: string
+      shape: string
+    }) => {
+      if (options.uploadFails) throw new Error('fetch failed')
+      pushed.push({
+        fileName: push.fileName,
+        channel: push.channel,
+        expectedCurrentId: push.expectedCurrentId,
+        shape: push.shape,
+        bytes: readFileSync(push.filePath)
+      })
+      return {
+        snapshot: { created_at: '2026-08-10T12:00:00.000Z' },
+        branched: options.branches === true
+      }
+    },
+    deleteChannel: async (id: string) => void deletedChannels.push(id),
+    holdSnapshot: async (id: number) => void held.push(id),
     saves: async () => (options.serverSays ? refuse() : (options.saves ?? [])),
     states: async () => (options.serverSays ? refuse() : (options.states ?? [])),
     devices: async () => (options.serverSays ? refuse() : (options.devices ?? [])),
@@ -235,7 +279,10 @@ function setUp(
     backups,
     uploaded,
     deleted,
+    pushed,
+    deletedChannels,
     fetched,
+    held,
     store
   }
 }
@@ -1268,7 +1315,7 @@ describe('a save the emulator keeps as a folder', () => {
     const assets = await sync.listAssets(7, target)
 
     assert.equal(assets.length, 1)
-    assert.equal(assets[0].slot, 'rommix')
+    assert.equal(assets[0].channel, 'rommix')
     assert.equal(assets[0].localPath, gameDir)
   })
 
@@ -1713,7 +1760,7 @@ describe('pairing on the slot rather than the name', () => {
     // One row, not two: the same save under two names is one save.
     assert.equal(assets.length, 1)
     assert.equal(assets[0].localPath, join(saveDir, 'Sonic the Hedgehog (USA).srm'))
-    assert.equal(assets[0].slot, 'autosave')
+    assert.equal(assets[0].channel, 'default')
     // Named as this device has it. RomM stamps the copies it files into a slot
     // with the time they arrived, so its own name for one is never the name
     // the emulator opens.
@@ -1767,7 +1814,7 @@ describe('pairing on the slot rather than the name', () => {
 
     const [asset] = await sync.listAssets(7, target)
 
-    assert.equal(asset.slot, 'before-the-boss')
+    assert.equal(asset.channel, 'before-the-boss')
     assert.equal(asset.sync, 'remote-only')
     // Nothing on this device answers to it, so the only place a pull could put
     // it is on top of the save being played. That is a decision, not a sync.
@@ -1971,11 +2018,11 @@ describe('pairing on the slot rather than the name', () => {
     )
   })
 
-  test('the preview names the slot each file is going into', async () => {
-    // The dialog answers the question the row does: which slot, and so whether
+  test('the preview names the channel each file is going into', async () => {
+    // The dialog answers the question the row does: which channel, and so whether
     // this is a copy the rest of the ecosystem reads back or one filed where
     // only RomMix will look at it again. Asked of the same rule the upload
-    // uses, so the two cannot name different slots for one file.
+    // uses, so the two cannot name different channels for one file.
     const { sync, target, saveDir, stateDir } = setUp()
     writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'played')
     writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).rtc'), 'the clock file')
@@ -1985,11 +2032,14 @@ describe('pairing on the slot rather than the name', () => {
 
     // Sorted here rather than relied on: the dialog orders by what was written
     // most recently, which is not what this is about.
-    assert.deepEqual(preview.files.map((file) => `${file.fileName} -> ${file.slot}`).toSorted(), [
-      'Sonic the Hedgehog (USA).rtc -> null',
-      'Sonic the Hedgehog (USA).srm -> autosave',
-      'Sonic the Hedgehog (USA).state1 -> null'
-    ])
+    assert.deepEqual(
+      preview.files.map((file) => `${file.fileName} -> ${file.channel}`).toSorted(),
+      [
+        'Sonic the Hedgehog (USA).rtc -> null',
+        'Sonic the Hedgehog (USA).srm -> default',
+        'Sonic the Hedgehog (USA).state1 -> null'
+      ]
+    )
   })
 
   test('a save the slot holds in another format is still offered for push', async () => {
@@ -2060,8 +2110,8 @@ describe('pairing on the slot rather than the name', () => {
     // upload stays listed, with nothing on this device claimed by it.
     assert.equal(assets.length, 2)
     const [slotted, byName] = [
-      assets.find((asset) => asset.slot === 'autosave'),
-      assets.find((asset) => asset.slot === null)
+      assets.find((asset) => asset.channel === 'default'),
+      assets.find((asset) => asset.channel === null)
     ]
     assert.equal(slotted?.localPath, join(saveDir, 'Sonic the Hedgehog (USA).srm'))
     assert.equal(byName?.localPath, null)
@@ -2265,8 +2315,8 @@ describe('PPSSPP, whose save folders begin with the disc id', () => {
     assert.deepEqual(readdirSync(join(backups, '7')), [`${OWN}.1`])
     const assets = await sync.listAssets(7, target)
     assert.deepEqual(
-      assets.map((asset) => ({ slot: asset.slot, sync: asset.sync })),
-      [{ slot: 'autosave', sync: 'synced' }]
+      assets.map((asset) => ({ slot: asset.channel, sync: asset.sync })),
+      [{ slot: 'default', sync: 'synced' }]
     )
   })
 
@@ -2455,5 +2505,281 @@ describe('the kinds Settings leaves out of sync', () => {
     await sync.deleteAsset(7, 'state', null, STATE, 'local', target)
 
     assert.equal(existsSync(path), false)
+  })
+})
+
+/** A channel as RomM lists it, holding `current` as its newest save. */
+function channel(
+  fields: Partial<RommChannel> & { saveId?: number; heldBy?: string[] } = {}
+): RommChannel {
+  const { saveId, heldBy, ...rest } = fields
+  return {
+    id: 'c-1',
+    label: 'default',
+    is_own: true,
+    is_hardcore: false,
+    current_snapshot_id: 41,
+    rom_file_id: 70,
+    updated_at: '2026-08-01T12:00:00.000Z',
+    current:
+      saveId === undefined
+        ? null
+        : ({
+            id: 41,
+            save: { id: saveId },
+            held_by: (heldBy ?? []).map((id) => ({ device: { id } }))
+          } as unknown as RommChannel['current']),
+    ...rest
+  }
+}
+
+describe('on a server that keeps channels', () => {
+  test('a save goes up as the next snapshot of the channel it belongs to', async () => {
+    const { sync, target, saveDir, pushed, uploaded } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1' })],
+      channels: [channel({ saveId: 5 })]
+    })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    await sync.pushSelected(target, [join(saveDir, 'Sonic the Hedgehog (USA).srm')])
+
+    assert.deepEqual(uploaded, [])
+    assert.equal(pushed.length, 1)
+    assert.deepEqual(pushed[0].channel, { id: 'c-1', label: 'default' })
+    assert.equal(pushed[0].shape, 'SINGLE')
+    assert.equal(pushed[0].bytes.toString(), 'local')
+  })
+
+  test('a push leaves the expected current to the server', async () => {
+    // Naming the fresh current would make every push look up to date, and the
+    // server's only way to tell a device that played on an older save is what
+    // it was told the device holds.
+    const { sync, target, saveDir, pushed } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1' })],
+      channels: [channel({ saveId: 5 })]
+    })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    await sync.pushSelected(target, [join(saveDir, 'Sonic the Hedgehog (USA).srm')])
+
+    assert.equal(pushed[0].expectedCurrentId, undefined)
+  })
+
+  test('keeping mine names the current as the one the push builds on', async () => {
+    const { sync, target, saveDir, pushed } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1' })],
+      channels: [channel({ saveId: 5 })]
+    })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'local')
+
+    await sync.pushSelected(target, [path], undefined, true)
+
+    assert.equal(pushed[0].expectedCurrentId, 41)
+  })
+
+  test('keeping mine in a channel with no current expects none', async () => {
+    const { sync, target, saveDir, pushed } = setUp({
+      channels: [channel({ current_snapshot_id: null })]
+    })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'local')
+
+    await sync.pushSelected(target, [path], undefined, true)
+
+    assert.equal(pushed[0].expectedCurrentId, null)
+  })
+
+  test('a save kept as a branch is reported, and not counted as sent', async () => {
+    const { sync, target, saveDir } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1' })],
+      channels: [channel({ saveId: 5 })],
+      branches: true
+    })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'local')
+    const before = statSync(path).mtimeMs
+
+    const result = await sync.pushSelected(target, [path])
+
+    assert.equal(result.saves, 0)
+    assert.equal(result.branched, 1)
+    assert.equal(statSync(path).mtimeMs, before)
+  })
+
+  test('a game with no channel yet starts one under the shared label', async () => {
+    const { sync, target, saveDir, pushed } = setUp({ channels: [] })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    await sync.pushSelected(target, [join(saveDir, 'Sonic the Hedgehog (USA).srm')])
+
+    assert.deepEqual(pushed[0].channel, { id: null, label: 'default' })
+  })
+
+  test('a state is still sent the way it always was', async () => {
+    const { sync, target, stateDir, pushed, uploaded } = setUp({ channels: [] })
+    writeFileSync(join(stateDir, 'Sonic the Hedgehog (USA).state1'), 'local')
+
+    await sync.pushSelected(target, [join(stateDir, 'Sonic the Hedgehog (USA).state1')])
+
+    assert.deepEqual(pushed, [])
+    assert.equal(uploaded.length, 1)
+  })
+
+  test("only a channel's current is a row, not the history behind it", async () => {
+    const { sync, target, saveDir } = setUp({
+      saves: [
+        save({ id: 5, channel_id: 'c-1', updated_at: '2026-08-02T12:00:00.000Z' }),
+        save({ id: 4, channel_id: 'c-1', updated_at: '2026-08-03T12:00:00.000Z' })
+      ],
+      channels: [channel({ saveId: 5 })]
+    })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    const assets = await sync.listAssets(7, target)
+
+    assert.deepEqual(
+      assets.map((asset) => [asset.id, asset.channel]),
+      [[5, 'default']]
+    )
+    assert.ok(assets[0].localPath)
+  })
+
+  test('a channel nothing is current in keeps the saves legacy uploads filed there', async () => {
+    const { sync, target, saveDir } = setUp({
+      saves: [
+        save({
+          id: 5,
+          channel_id: 'c-1',
+          slot: 'autosave',
+          updated_at: '2026-08-02T12:00:00.000Z'
+        }),
+        save({ id: 4, channel_id: 'c-1', slot: 'autosave', updated_at: '2026-08-01T12:00:00.000Z' })
+      ],
+      channels: [channel({ current_snapshot_id: null })]
+    })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    const assets = await sync.listAssets(7, target)
+
+    assert.deepEqual(
+      assets.map((asset) => [asset.id, asset.channel]),
+      [[5, 'default']]
+    )
+    assert.ok(assets[0].localPath)
+  })
+
+  test('a pull tells the server which snapshot this device now holds', async () => {
+    const { sync, target, fetched, held } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1' })],
+      channels: [channel({ saveId: 5 })]
+    })
+
+    await sync.pullNow(target)
+
+    assert.deepEqual(fetched, [5])
+    assert.deepEqual(held, [41])
+  })
+
+  test('a copy already here is held too, having been adopted rather than fetched', async () => {
+    const { sync, target, saveDir, fetched, held } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1', updated_at: '2026-08-01T12:00:00.000Z' })],
+      channels: [channel({ saveId: 5 })]
+    })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'local')
+    const when = new Date('2026-08-02T12:00:00.000Z')
+    utimesSync(path, when, when)
+
+    await sync.pullNow(target)
+
+    assert.deepEqual(fetched, [])
+    assert.deepEqual(held, [41])
+  })
+
+  test('a current this device holds is its own to carry on from, whoever wrote it', async () => {
+    // The origin names the device that made the snapshot, which is not the
+    // one that last pulled it, so the held snapshot is what answers.
+    const { sync, target, saveDir, uploaded, pushed, store } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1', origin_device_id: 'the-other-console' })],
+      channels: [channel({ saveId: 5, heldBy: ['this-device'] })]
+    })
+    store.updateSettings({ deviceId: 'this-device' })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'played offline')
+    const when = new Date('2026-08-10T12:00:00.000Z')
+    utimesSync(path, when, when)
+
+    const result = await sync.drain(target, new Date('2026-08-10T11:00:00.000Z').getTime(), {
+      sendUnasked: true
+    })
+
+    assert.equal(result.sent, 1)
+    assert.equal(result.conflicts, 0)
+    assert.deepEqual(uploaded, [])
+    assert.equal(pushed.length, 1)
+  })
+
+  test("a current no device here holds is another device's, and is not written over", async () => {
+    const { sync, target, saveDir, pushed, store } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1', origin_device_id: 'this-device' })],
+      channels: [channel({ saveId: 5, heldBy: [] })]
+    })
+    store.updateSettings({ deviceId: 'this-device' })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'played offline')
+    const when = new Date('2026-08-10T12:00:00.000Z')
+    utimesSync(path, when, when)
+
+    const result = await sync.drain(target, new Date('2026-08-10T11:00:00.000Z').getTime(), {
+      sendUnasked: true
+    })
+
+    assert.equal(result.sent, 0)
+    assert.equal(result.conflicts, 1)
+    assert.deepEqual(pushed, [])
+  })
+
+  test('a save in no channel holds nothing', async () => {
+    const { sync, target, held } = setUp({ saves: [save({ id: 5 })], channels: [] })
+
+    await sync.pullNow(target)
+
+    assert.deepEqual(held, [])
+  })
+
+  test('deleting a save from the server deletes the channel that holds it', async () => {
+    const { sync, target, saveDir, deleted, deletedChannels } = setUp({
+      saves: [save({ id: 5, channel_id: 'c-1' })],
+      channels: [channel({ saveId: 5 })]
+    })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    await sync.deleteAsset(7, 'save', 5, 'Sonic the Hedgehog (USA).srm', 'remote', target)
+
+    assert.deepEqual(deletedChannels, ['c-1'])
+    assert.deepEqual(deleted, [])
+  })
+})
+
+describe('on a server that predates channels', () => {
+  test('the shared channel is sent as the slot it was called then', async () => {
+    const { sync, target, saveDir, uploaded, pushed } = setUp()
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    await sync.pushSelected(target, [join(saveDir, 'Sonic the Hedgehog (USA).srm')])
+
+    assert.deepEqual(pushed, [])
+    assert.equal(uploaded[0].slot, 'autosave')
+  })
+
+  test('a save in the autosave slot is the default channel', async () => {
+    const { sync, target, saveDir } = setUp({ saves: [save({ slot: 'autosave' })] })
+    writeFileSync(join(saveDir, 'Sonic the Hedgehog (USA).srm'), 'local')
+
+    const [asset] = await sync.listAssets(7, target)
+
+    assert.equal(asset.channel, 'default')
+    assert.ok(asset.localPath)
   })
 })

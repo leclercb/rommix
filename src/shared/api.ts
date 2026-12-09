@@ -268,7 +268,7 @@ export interface RomMixBridge {
      * Also how the automatic push completes: when confirmation is on, the
      * launch result carries the session's files instead of uploading them.
      */
-    pushSelected(romId: number, paths: string[]): Promise<SaveSyncResult>
+    pushSelected(romId: number, paths: string[], keepMine?: boolean): Promise<SaveSyncResult>
     /**
      * Delete one asset from one end of the sync — this device, or RomM.
      *

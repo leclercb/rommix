@@ -609,6 +609,11 @@ export const es: Catalog = {
   'saves.pushed_one': '{count} archivo enviado a RomM',
   'saves.pushed_other': '{count} archivos enviados a RomM',
   'saves.nothingSent': 'No se ha enviado nada',
+  'saves.branched':
+    'Otro dispositivo guardó primero, así que tu partida se guardó en RomM como rama y la del otro dispositivo sigue siendo la actual.',
+  'saves.keepMine': 'Conservar la mía',
+  'saves.keepMineHint':
+    'Hace que la partida de este dispositivo sea la actual en RomM. La del otro dispositivo se queda en el historial.',
   'saves.noAskAgain': 'Las partidas se enviarán sin preguntar',
   'saves.deleted': '{file} borrado {where}',
   // -- lo que un emulador concreto no puede sincronizar, y lo que le falta ----

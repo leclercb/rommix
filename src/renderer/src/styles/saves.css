@@ -8,6 +8,23 @@
   padding: 0;
 }
 
+.asset-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+  padding: 11px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.asset-notice__text {
+  flex: 1 1 24rem;
+}
+
 .asset-list li {
   display: flex;
   align-items: center;
@@ -30,13 +47,13 @@
   color: var(--text);
 }
 
-/* The slot, wearing the tone of the kind tag at the head of the row.
+/* The channel, wearing the tone of the kind tag at the head of the row.
 
    The chips between them say what the file is made of — which emulator, how
    much room. This one says where it belongs, which is the same thing the kind
-   tag says, and a save is the only thing that can carry one: RomM keeps no slot
+   tag says, and a save is the only thing that can carry one: RomM keeps no channel
    for a state, so the save tone is the only one this ever wears. */
-.chip--slot {
+.chip--channel {
   --chip-tone: var(--kind-save);
   background: color-mix(in srgb, var(--chip-tone) 14%, transparent);
   border-color: color-mix(in srgb, var(--chip-tone) 30%, transparent);

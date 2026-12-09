@@ -36,11 +36,18 @@ export function deleteScopesOf(asset: SaveAsset): SaveDeleteScope[] {
 export function SavesTab({
   assets,
   entry,
-  onDelete
+  onDelete,
+  branched = false,
+  onKeepMine,
+  busy = false
 }: {
   assets: SaveAsset[] | null
   entry?: InstalledRom
   onDelete: (asset: SaveAsset) => void
+  /** A push was kept as a branch, and nobody has said which save stays. */
+  branched?: boolean
+  onKeepMine?: () => void
+  busy?: boolean
 }): JSX.Element {
   const { t, formatBytes, formatDateTime } = useI18n()
   if (!assets) return <Spinner />
@@ -54,95 +61,114 @@ export function SavesTab({
   }
 
   return (
-    <ul className="asset-list">
-      {assets.map((asset) => {
-        // The time the badge is talking about: the end that is ahead. Shared
-        // with the sort that put this row where it is.
-        const at = changedAt(asset)
-        // Where the server's copy came from, on the rows where the answer
-        // changes what to do about it: one this device does not have, and one
-        // that is ahead of what it has. Everywhere else it is a copy the two
-        // ends already agree about, and saying whose it is only crowds the
-        // line — the more so as no state can ever say it, RomM recording an
-        // origin for saves alone.
-        const origin =
-          asset.sync === 'remote-only' || asset.sync === 'remote-newer'
-            ? asset.fromThisDevice
-            : null
-        // Named where RomM still lists the device it came from, since "another
-        // device" answers the question with the part you already knew.
-        const from =
-          origin === true
-            ? t('push.thisDevice')
-            : origin === false
-              ? (asset.originName ?? t('push.anotherDevice'))
-              : null
-
-        return (
-          <li
-            key={`${asset.kind}-${asset.id ?? asset.localPath}`}
-            className={asset.forAnotherEmulator ? 'asset--inert' : undefined}
+    <>
+      {branched && onKeepMine ? (
+        // Named beside the list it is about, and answered by the pull button
+        // above it or by this one: the server's save is already what a pull
+        // brings down, so only the other answer needs a control of its own.
+        <div className="asset-notice" role="status">
+          <span className="asset-notice__text">{t('saves.branched')}</span>
+          <FocusButton
+            variant="primary"
+            disabled={busy}
+            action="keep-mine"
+            actionLabel={t('saves.keepMineHint')}
+            onSelect={onKeepMine}
           >
-            <span className="asset__kind" data-kind={asset.kind}>
-              {asset.kind === 'save' ? t('asset.save') : t('asset.state')}
-            </span>
-            {/* Which side has it and whether they agree — and so which button,
+            {t('saves.keepMine')}
+          </FocusButton>
+        </div>
+      ) : null}
+      <ul className="asset-list">
+        {assets.map((asset) => {
+          // The time the badge is talking about: the end that is ahead. Shared
+          // with the sort that put this row where it is.
+          const at = changedAt(asset)
+          // Where the server's copy came from, on the rows where the answer
+          // changes what to do about it: one this device does not have, and one
+          // that is ahead of what it has. Everywhere else it is a copy the two
+          // ends already agree about, and saying whose it is only crowds the
+          // line — the more so as no state can ever say it, RomM recording an
+          // origin for saves alone.
+          const origin =
+            asset.sync === 'remote-only' || asset.sync === 'remote-newer'
+              ? asset.fromThisDevice
+              : null
+          // Named where RomM still lists the device it came from, since "another
+          // device" answers the question with the part you already knew.
+          const from =
+            origin === true
+              ? t('push.thisDevice')
+              : origin === false
+                ? (asset.originName ?? t('push.anotherDevice'))
+                : null
+
+          return (
+            <li
+              key={`${asset.kind}-${asset.id ?? asset.localPath}`}
+              className={asset.forAnotherEmulator ? 'asset--inert' : undefined}
+            >
+              <span className="asset__kind" data-kind={asset.kind}>
+                {asset.kind === 'save' ? t('asset.save') : t('asset.state')}
+              </span>
+              {/* Which side has it and whether they agree — and so which button,
                 if any, would do something about this row. */}
-            <SyncBadge sync={asset.sync} forAnotherEmulator={asset.forAnotherEmulator} />
-            {/* What the file is, as the chips the game's own header uses for
-                the same shape of fact: the emulator that wrote it, the slot it
-                is filed under, how much room it takes. Marked ones, because a
+              <SyncBadge sync={asset.sync} forAnotherEmulator={asset.forAnotherEmulator} />
+              {/* What the file is, as the chips the game's own header uses for
+                the same shape of fact: the emulator that wrote it, the channel
+                it is filed under, how much room it takes. Marked ones, because a
                 row of bare words is a row that has to be read to be sorted —
                 and the badge above is the only thing here that is a state. */}
-            {asset.emulator ? (
-              // Marked where it is the reason the row is inert, so the eye
-              // lands on the name that explains the badge beside it.
-              <span
-                className="chip chip--icon chip--emulator"
-                data-state={asset.forAnotherEmulator ? 'bad' : undefined}
-              >
-                <Icon name="emulator" size={14} />
-                {asset.emulator}
-              </span>
-            ) : null}
-            {/* Which slot it is in is what decides whether another client ever
+              {asset.emulator ? (
+                // Marked where it is the reason the row is inert, so the eye
+                // lands on the name that explains the badge beside it.
+                <span
+                  className="chip chip--icon chip--emulator"
+                  data-state={asset.forAnotherEmulator ? 'bad' : undefined}
+                >
+                  <Icon name="emulator" size={14} />
+                  {asset.emulator}
+                </span>
+              ) : null}
+              {/* Which channel it is in is what decides whether another client ever
                 sees it, so it sits beside the tag that decides whether this one
-                can load it. Absent only where there is genuinely no slot: a
+                can load it. Absent only where there is genuinely no channel: a
                 state, which RomM keeps none for, and a save filed before there
                 were any. */}
-            {asset.slot ? (
-              <span className="chip chip--icon chip--slot">
-                <Icon name="slot" size={14} />
-                {asset.slot}
+              {asset.channel ? (
+                <span className="chip chip--icon chip--channel">
+                  <Icon name="channel" size={14} />
+                  {asset.channel}
+                </span>
+              ) : null}
+              <span className="chip chip--icon">
+                <Icon name="size" size={14} />
+                {formatBytes(asset.sizeBytes)}
               </span>
-            ) : null}
-            <span className="chip chip--icon">
-              <Icon name="size" size={14} />
-              {formatBytes(asset.sizeBytes)}
-            </span>
-            <span className="asset__name">{asset.fileName}</span>
-            <span className="asset__meta">
-              {from ? t('saves.fromDevice', { device: from }) : ''}
-              {from && at ? ' · ' : ''}
-              {at ? formatDateTime(at) : ''}
-            </span>
-            {/* One mark, opening the dialog that asks which end. The ends stay
+              <span className="asset__name">{asset.fileName}</span>
+              <span className="asset__meta">
+                {from ? t('saves.fromDevice', { device: from }) : ''}
+                {from && at ? ' · ' : ''}
+                {at ? formatDateTime(at) : ''}
+              </span>
+              {/* One mark, opening the dialog that asks which end. The ends stay
                 separable — deleting the local copy and pulling RomM's back is
                 the reason to delete one at all — but the choice belongs where
                 there is room to say what each one leaves behind, not in a row
                 that already carries a badge, a name and three facts. */}
-            <span className="asset__actions">
-              <FocusButton
-                icon="delete"
-                variant="danger"
-                action="delete-asset"
-                actionLabel={t('action.delete')}
-                onSelect={() => onDelete(asset)}
-              />
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+              <span className="asset__actions">
+                <FocusButton
+                  icon="delete"
+                  variant="danger"
+                  action="delete-asset"
+                  actionLabel={t('action.delete')}
+                  onSelect={() => onDelete(asset)}
+                />
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }

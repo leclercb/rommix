@@ -60,15 +60,15 @@ export interface SaveAsset {
   kind: 'save' | 'state'
   fileName: string
   /**
-   * The slot RomM pairs it under, where it has one.
+   * The channel RomM pairs it under, where it has one.
    *
-   * Null for a state, which RomM keeps no slot for, and for a save uploaded
-   * before slots or through the web UI. The slots RomMix writes are named by
-   * `AUTOSAVE_SLOT` and `ROMMIX_SLOT`; any other belongs to another client, and the row is
+   * Null for a state, which RomM keeps no channel for, and for a save uploaded
+   * before channels or through the web UI. The channels RomMix writes are named
+   * by `DEFAULT_CHANNEL` and `ROMMIX_CHANNEL`; any other belongs to another client, and the row is
    * shown so that a save set aside elsewhere is visible here rather than
    * absent — a pull leaves it alone, having no local file it answers to.
    */
-  slot: string | null
+  channel: string | null
   /** The server's size where it has one, the file's own size otherwise. */
   sizeBytes: number
   /**
@@ -171,6 +171,13 @@ export interface SaveSyncResult {
    * disk. Always zero for a pull, which has no such half-state.
    */
   failed: number
+  /**
+   * Saves RomM kept as a branch, on a push, because another device had pushed
+   * first. Nothing is lost, but the server's current is still the other
+   * device's, so a push that reports some is not one that brought the servers
+   * together. Absent on a pull.
+   */
+  branched?: number
   /** Set when the emulator's save layout is not one RomMix can sync per game. */
   skippedReason: string | null
 }
@@ -195,15 +202,15 @@ export interface PendingSave {
   /** The emulator tag the upload will carry. */
   emulator: string
   /**
-   * The slot the upload will be filed under, or null for one that carries none.
+   * The channel the upload will be filed under, or null for one that carries none.
    *
    * What decides whether this file is the copy another client reads back, or an
    * archive only RomMix will ever look at again, filed under a
-   * separate slot — see `AUTOSAVE_SLOT` and `ROMMIX_SLOT`. One file per game can hold it, so the
+   * separate channel — see `DEFAULT_CHANNEL` and `ROMMIX_CHANNEL`. One file per game can hold it, so the
    * rest of a push shows null here, and that is worth seeing before sending
    * rather than after.
    */
-  slot: string | null
+  channel: string | null
   /** True when `path` is a folder that gets zipped into one asset. */
   isDirectory: boolean
   /**
@@ -217,7 +224,10 @@ export interface PendingSave {
     sizeBytes: number
     updatedAt: string
     emulator: string | null
-    /** Whether this device uploaded it; null when RomM recorded no origin. */
+    /**
+     * Whether this device is on it: holds the snapshot a channel's current is, or
+     * else uploaded it. Null when RomM recorded neither.
+     */
     fromThisDevice: boolean | null
     /** What that device is called — see `SaveAsset.originName`. */
     originName: string | null

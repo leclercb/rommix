@@ -621,6 +621,11 @@ export const de: Catalog = {
   'saves.pushed_one': '{count} Datei an RomM gesendet',
   'saves.pushed_other': '{count} Dateien an RomM gesendet',
   'saves.nothingSent': 'Es wurde nichts gesendet',
+  'saves.branched':
+    'Ein anderes Gerät hat zuerst gespeichert, daher wurde dein Spielstand auf RomM als Zweig abgelegt und der des anderen Geräts bleibt aktuell.',
+  'saves.keepMine': 'Meinen behalten',
+  'saves.keepMineHint':
+    'Macht den Spielstand dieses Geräts auf RomM zum aktuellen. Der des anderen Geräts bleibt im Verlauf.',
   'saves.noAskAgain': 'Spielstände werden künftig ohne Nachfrage gesendet',
   'saves.deleted': '{file} gelöscht {where}',
   // -- was ein bestimmter Emulator nicht abgleichen kann, und was er braucht --

@@ -214,7 +214,9 @@ export function GameScreen({
     confirmingPush,
     setConfirmingPush,
     deleting,
-    setDeleting
+    setDeleting,
+    branched,
+    keepMine
   } = useGameSaves(romId, subjectOf)
 
   const { favourite, toggleFavourite, status, setStatus, chooseStatus } = useGameMarks(
@@ -818,7 +820,14 @@ export function GameScreen({
         <div className="panel__body">
           {activeTab === 'details' ? <DetailsTab rom={rom} entry={entry} played={played} /> : null}
           {activeTab === 'saves' ? (
-            <SavesTab assets={assets} entry={entry} onDelete={(asset) => setDeleting(asset)} />
+            <SavesTab
+              assets={assets}
+              entry={entry}
+              onDelete={(asset) => setDeleting(asset)}
+              branched={branched}
+              onKeepMine={() => void keepMine()}
+              busy={working || syncing}
+            />
           ) : null}
           {activeTab === 'files' ? (
             <FilesTab
