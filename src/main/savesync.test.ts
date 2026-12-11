@@ -2683,7 +2683,14 @@ describe('on a server that keeps channels', () => {
 
   test('a copy already here is held too, having been adopted rather than fetched', async () => {
     const { sync, target, saveDir, fetched, held } = setUp({
-      saves: [save({ id: 5, channel_id: 'c-1', updated_at: '2026-08-01T12:00:00.000Z' })],
+      saves: [
+        save({
+          id: 5,
+          channel_id: 'c-1',
+          updated_at: '2026-08-01T12:00:00.000Z',
+          content_hash: md5('local')
+        })
+      ],
       channels: [channel({ saveId: 5 })]
     })
     const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
@@ -2695,6 +2702,32 @@ describe('on a server that keeps channels', () => {
 
     assert.deepEqual(fetched, [])
     assert.deepEqual(held, [41])
+  })
+
+  test('a newer file that is not the current leaves the current unheld', async () => {
+    // What a push kept as a branch leaves behind: this device's save, newer
+    // than the other device's current. Holding the current over it would make
+    // the next push land on top with nobody having chosen "keep mine".
+    const { sync, target, saveDir, fetched, held } = setUp({
+      saves: [
+        save({
+          id: 5,
+          channel_id: 'c-1',
+          updated_at: '2026-08-01T12:00:00.000Z',
+          content_hash: md5('the other device')
+        })
+      ],
+      channels: [channel({ saveId: 5 })]
+    })
+    const path = join(saveDir, 'Sonic the Hedgehog (USA).srm')
+    writeFileSync(path, 'played here')
+    const when = new Date('2026-08-02T12:00:00.000Z')
+    utimesSync(path, when, when)
+
+    await sync.pullNow(target)
+
+    assert.deepEqual(fetched, [])
+    assert.deepEqual(held, [])
   })
 
   test('a current this device holds is its own to carry on from, whoever wrote it', async () => {

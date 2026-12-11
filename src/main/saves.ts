@@ -1656,7 +1656,18 @@ export class SaveSync {
         ? this.newestOf(location) || undefined
         : (match?.mtimeMs ?? (await stat(destination).catch(() => null))?.mtimeMs)
       if (landed !== undefined && landed >= remoteTime - SYNC_TOLERANCE_MS) {
-        await this.hold(item)
+        // Held only where the bytes say this file is that snapshot. A file
+        // that is merely newer may be a push the server kept as a branch, and
+        // holding the current over it would let the next push land on top of
+        // the other device's save without anyone having chosen to.
+        if (
+          'snapshot_id' in item &&
+          match &&
+          !match.isDirectory &&
+          (await sameContent(match.path, contentHashOf(item)))
+        ) {
+          await this.hold(item)
+        }
         continue
       }
 
