@@ -5,7 +5,14 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { extractZip, isZip, largestZipMemberDigest, zipDirectory, zipFolders } from './zip.ts'
+import {
+  extractZip,
+  isZip,
+  largestZipMemberDigest,
+  zipContentDigest,
+  zipDirectory,
+  zipFolders
+} from './zip.ts'
 
 /**
  * The zip writer, round-tripped.
@@ -342,4 +349,18 @@ test('only the folders asked for go in, each a level of the archive under its ow
     'ULUS10064DATA00/DATA.BIN',
     'ULUS10064SETTINGS/PARAM.SFO'
   ])
+})
+
+test('an archive is hashed as RomM hashes one: by its entries, sorted by name', async () => {
+  const dir = scratch()
+  mkdirSync(join(dir, 'sub'))
+  writeFileSync(join(dir, 'b.sav'), 'second')
+  writeFileSync(join(dir, 'sub', 'a.bin'), 'first')
+  const zipPath = join(scratch(), 'out.zip')
+  await zipDirectory(dir, zipPath)
+  const md5 = (text: string): string => createHash('md5').update(text).digest('hex')
+
+  const expected = md5(`b.sav:${md5('second')}\nsub/a.bin:${md5('first')}`)
+
+  assert.equal(await zipContentDigest(zipPath), expected)
 })

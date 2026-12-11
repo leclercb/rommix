@@ -126,6 +126,66 @@ export async function largestZipMemberDigest(
 }
 
 /**
+ * The hash RomM gives an archive: of what is in it, not of the bytes it is in.
+ *
+ * Each file entry is hashed on its own, and the archive is the hash of those,
+ * set out as `name:digest` lines in the order the names sort. Two zips of the
+ * same files are one save to RomM whichever order, compression or timestamps
+ * they were written with, which is why a push has to name its content this way
+ * — the server hashes what it received the same way and refuses a push whose
+ * manifest says otherwise. Directory entries are left out, as there.
+ */
+export async function zipContentDigest(zipPath: string): Promise<string> {
+  const entries = await new Promise<yauzl.Entry[]>((resolvePromise, rejectPromise) => {
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: false }, (err, zipfile) => {
+      if (err || !zipfile) return rejectPromise(err ?? new Error(t('error.cannotOpenArchive')))
+      const found: yauzl.Entry[] = []
+      zipfile.on('error', rejectPromise)
+      zipfile.on('end', () => resolvePromise(found))
+      zipfile.on('entry', (entry) => {
+        found.push(entry)
+        zipfile.readEntry()
+      })
+      zipfile.readEntry()
+    })
+  })
+  // Opened again for the reads, since the listing above handed its file back
+  // to nobody and a stream is only valid while its archive is open.
+  return new Promise<string>((resolvePromise, rejectPromise) => {
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: false }, (err, zipfile) => {
+      if (err || !zipfile) return rejectPromise(err ?? new Error(t('error.cannotOpenArchive')))
+      const files = entries
+        .filter((entry) => !entry.fileName.endsWith('/'))
+        .sort((a, b) => Buffer.compare(Buffer.from(a.fileName), Buffer.from(b.fileName)))
+      const lines: string[] = []
+      const fail = (cause: unknown): void => {
+        zipfile.close()
+        rejectPromise(cause)
+      }
+      const next = (index: number): void => {
+        if (index === files.length) {
+          zipfile.close()
+          return resolvePromise(createHash('md5').update(lines.join('\n')).digest('hex'))
+        }
+        const entry = files[index]
+        zipfile.openReadStream(entry, (streamErr, stream) => {
+          if (streamErr || !stream) return fail(streamErr ?? new Error(t('error.badZipEntry')))
+          const digest = createHash('md5')
+          stream.on('data', (chunk: Buffer) => digest.update(chunk))
+          stream.on('error', fail)
+          stream.on('end', () => {
+            lines.push(`${entry.fileName}:${digest.digest('hex')}`)
+            next(index + 1)
+          })
+        })
+      }
+      zipfile.on('error', fail)
+      next(0)
+    })
+  })
+}
+
+/**
  * The name of every entry in a zip archive, read off its central directory.
  *
  * For a caller that has to decide whether to extract at all before it does

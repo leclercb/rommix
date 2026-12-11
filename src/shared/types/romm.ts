@@ -24,6 +24,12 @@
 export interface RommHeartbeat {
   SYSTEM?: { VERSION?: string }
   EMULATION?: RommEmulation
+  /**
+   * `SaveSyncDict`, present on a server that keeps saves as channels. It
+   * carries settings rather than a flag, so its presence is what says the
+   * feature is there.
+   */
+  SAVE_SYNC?: { SNAPSHOT_RETENTION: number }
 }
 
 /** `HeartbeatResponse.EMULATION` (`EmulationDict`). */
@@ -282,7 +288,7 @@ export interface RommRomMetadata {
   companies: string[]
   game_modes: string[]
   age_ratings: string[]
-  player_count: string
+  player_count: string | null
   /**
    * When the game came out, in epoch milliseconds — not the seconds IGDB
    * returns, which RomM multiplies on the way into this merged view. See its
@@ -476,6 +482,8 @@ export interface RommSave {
   download_path: string
   emulator: string | null
   slot: string | null
+  /** The channel this copy is a snapshot of, on a server that keeps them. */
+  channel_id?: string | null
   /**
    * md5 of the stored file, which is how two ends agree without a clock.
    *
@@ -489,6 +497,55 @@ export interface RommSave {
   origin_device_id?: string | null
   created_at: string
   updated_at: string
+}
+
+/** RomM's SaveShape: how a save unit travels. */
+export type RommSaveShape = 'SINGLE' | 'MULTI' | 'FOLDER'
+
+/** RomM's SaveFormat: whose layout the bytes are in. */
+export type RommSaveFormat = 'neutral' | 'native'
+
+/** `SnapshotSaveSchema`: the save a snapshot holds. */
+export interface RommSnapshotSave {
+  id: number
+  file_name: string
+  file_size_bytes: number
+  content_hash: string | null
+  emulator: string | null
+  download_path: string
+}
+
+/** `SnapshotSchema`, of which RomMix reads the save and who wrote it. */
+export interface RommSnapshot {
+  id: number
+  kind: 'channel' | 'archival' | 'branch'
+  channel_id: string | null
+  device: { id: string | null; name: string | null; is_own: boolean } | null
+  emulator: string | null
+  is_hardcore: boolean
+  /** The viewer's own devices that play from this snapshot. */
+  held_by?: { device: { id: string | null } }[]
+  created_at: string
+  save: RommSnapshotSave | null
+}
+
+/** GET /api/channels (`ChannelSchema`): one playthrough of a ROM file. */
+export interface RommChannel {
+  id: string
+  label: string
+  is_own: boolean
+  is_hardcore: boolean
+  current_snapshot_id: number | null
+  rom_file_id: number | null
+  updated_at: string
+  current: RommSnapshot | null
+}
+
+/** 409 from POST /api/snapshots (`SnapshotConflictSchema`). */
+export interface RommSnapshotConflict {
+  current: RommSnapshot | null
+  branch: RommSnapshot
+  reason: 'moved' | 'moved_from_older'
 }
 
 /** GET /api/states (`StateSchema`). */

@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { Blob } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { readFile, rename, rm } from 'node:fs/promises'
 import type {
   RommCollection,
@@ -24,6 +25,10 @@ import type {
   RommRomFile,
   RommRomPage,
   RommSave,
+  RommChannel,
+  RommSaveShape,
+  RommSnapshot,
+  RommSnapshotConflict,
   RomUserStatus,
   RommState,
   RommTokenResponse,
@@ -43,6 +48,7 @@ import {
   certificateRefused,
   sendFailure
 } from './errors.ts'
+import { zipContentDigest } from '../zip.ts'
 import { fetchTrustingSelfSigned, selfSigned } from './tls.ts'
 import { atLeast, isComparable, MINIMUM_SERVER_VERSION } from './version.ts'
 import {
@@ -162,9 +168,17 @@ export function normaliseBaseUrl(input: string): string {
   return parsed.toString().replace(/\/+$/, '')
 }
 
+/** The md5 RomM names a raw file by. An archive is named by `zipContentDigest`. */
+function md5Of(payload: Buffer): string {
+  return createHash('md5').update(payload).digest('hex')
+}
+
 export class RommClient {
   /** Guards against several 401s triggering parallel refreshes. */
   private refreshInFlight: Promise<void> | null = null
+
+  /** What `supportsChannels` last learned, kept so one launch asks once. */
+  private channelSupport: Promise<boolean> | null = null
 
   /** What RomM knows this machine and its siblings as. See `DeviceRegistry`. */
   private readonly registry: DeviceRegistry
@@ -1127,6 +1141,144 @@ export class RommClient {
 
   states(romId: number): Promise<RommState[]> {
     return this.json<RommState[]>(`/api/states?rom_id=${romId}`)
+  }
+
+  /**
+   * Does this server keep saves as channels and snapshots?
+   *
+   * Asked of the heartbeat's `SAVE_SYNC`, which a server too old to know the
+   * feature leaves out, so absence reads as "no" and every caller
+   * falls back to the slot upload. Remembered for the life of the client: the
+   * answer changes only when the server is upgraded, and a client is rebuilt
+   * when the one it talks to is changed.
+   */
+  supportsChannels(): Promise<boolean> {
+    const asked =
+      this.channelSupport ??
+      this.json<RommHeartbeat>('/api/heartbeat')
+        .then((body) => typeof body.SAVE_SYNC?.SNAPSHOT_RETENTION === 'number')
+        .catch(() => {
+          this.channelSupport = null
+          return false
+        })
+    this.channelSupport = asked
+    return asked
+  }
+
+  /**
+   * GET /api/channels — the user's channels on these files, each with its
+   * current snapshot, empty ones included.
+   *
+   * Sent with this device's id, which makes the answer the current this device
+   * has seen and so what a push without `expected_current_id` is judged against.
+   */
+  async channels(romFileIds: readonly number[]): Promise<RommChannel[]> {
+    if (romFileIds.length === 0) return []
+    const params = new URLSearchParams()
+    for (const id of romFileIds) params.append('rom_file_id', String(id))
+    const deviceId = await this.deviceId()
+    if (deviceId) params.set('device_id', deviceId)
+    return this.json<RommChannel[]>(`/api/channels?${params.toString()}`)
+  }
+
+  /**
+   * GET /api/snapshots/{id}?hold=true — tell the server this device now plays
+   * from that snapshot.
+   *
+   * What a push without `expected_current_id` is judged against, so a pull that
+   * does not say it leaves the next push looking like one made on an older save.
+   * The body is not wanted: the bytes came by the route that serves the file.
+   */
+  async holdSnapshot(id: number): Promise<void> {
+    const params = new URLSearchParams({ hold: 'true' })
+    const deviceId = await this.deviceId()
+    if (deviceId) params.set('device_id', deviceId)
+    const res = await this.request(`/api/snapshots/${id}?${params.toString()}`)
+    if (!res.ok) throw await this.toError(res)
+    await res.arrayBuffer().catch(() => undefined)
+  }
+
+  /** DELETE /api/channels/{id} — owner only; the current and pinned snapshots stay archived. */
+  async deleteChannel(id: string): Promise<void> {
+    const res = await this.request(`/api/channels/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw await this.toError(res)
+    log.info('romm', 'channel deleted on the server', { id })
+  }
+
+  /**
+   * POST /api/snapshots — push a save as the next snapshot of a channel.
+   *
+   * `channel` names an existing channel, or by its label asks for one to be
+   * made. A push that loses a race to another device is not refused but kept as
+   * a branch beside the new current, which comes back as `branched` and is
+   * nothing lost — see `expectedCurrentId`.
+   */
+  async pushSnapshot(options: {
+    romFileId: number
+    channel: { id: string | null; label: string }
+    /**
+     * The current this push claims to build on. Left off, the server judges the
+     * push against what this device holds, which is the whole of conflict
+     * detection; naming the current is how a person says "keep mine", landing on
+     * top of what another device pushed. `null` is a channel with no current.
+     */
+    expectedCurrentId?: number | null
+    filePath: string
+    fileName: string
+    shape: RommSaveShape
+    emulator: string | null
+  }): Promise<{ snapshot: RommSnapshot; branched: boolean }> {
+    const { channel, filePath, fileName } = options
+    const payload = await readFile(filePath)
+    const manifest = {
+      rom_file_id: options.romFileId,
+      ...(options.expectedCurrentId !== undefined
+        ? { expected_current_id: options.expectedCurrentId }
+        : {}),
+      ...(channel.id ? { channel_id: channel.id } : { label: channel.label }),
+      save: {
+        // RomM hashes an archive by what is inside it and refuses a push whose
+        // manifest names the bytes instead.
+        hash: options.shape === 'SINGLE' ? md5Of(payload) : await zipContentDigest(filePath),
+        shape: options.shape,
+        format: 'native'
+      },
+      ...(options.emulator ? { emulator: options.emulator } : {})
+    }
+    const form = new FormData()
+    form.append('manifest', JSON.stringify(manifest))
+    form.append('save', new Blob([payload]) as unknown as Blob, fileName)
+
+    const params = new URLSearchParams()
+    const deviceId = await this.deviceId()
+    if (deviceId) params.set('device_id', deviceId)
+
+    log.info('romm', 'pushing a snapshot', {
+      romFileId: options.romFileId,
+      channel: channel.label,
+      fileName,
+      expectedCurrentId: options.expectedCurrentId,
+      bytes: payload.length
+    })
+    const res = await this.request(
+      `/api/snapshots?${params.toString()}`,
+      { method: 'POST', body: form as RequestInit['body'] },
+      // The body is the save; see `REQUEST_TIMEOUT_MS`.
+      { timeoutMs: null }
+    )
+    if (res.status === 409) {
+      const conflict = (await res.json()) as RommSnapshotConflict
+      if (!conflict.branch) throw await this.toError(res)
+      log.warn('romm', 'another device pushed first, the save was kept as a branch', {
+        channel: channel.label,
+        reason: conflict.reason,
+        branchId: conflict.branch.id,
+        currentId: conflict.current?.id ?? null
+      })
+      return { snapshot: conflict.branch, branched: true }
+    }
+    if (!res.ok) throw await this.toError(res)
+    return { snapshot: (await res.json()) as RommSnapshot, branched: false }
   }
 
   /**

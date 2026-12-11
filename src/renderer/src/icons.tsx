@@ -145,8 +145,8 @@ export const ICONS = {
   languages: Languages,
   /** Which dump of the game this is. */
   revision: Tag,
-  /** The slot RomM files a save under — see `AUTOSAVE_SLOT`. */
-  slot: Bookmark,
+  /** The channel RomM files a save under — see `DEFAULT_CHANNEL`. */
+  channel: Bookmark,
   tags: Tags,
   /** A moment in time: when something was last done. */
   time: Clock,

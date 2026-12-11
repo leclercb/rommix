@@ -2,39 +2,46 @@
 import type { PendingSave, SaveAsset } from './types/index.ts'
 
 /**
- * The slot a save has to carry to pair with the copy another client uploaded.
+ * The channel a save has to be filed under to pair with the copy another client
+ * uploaded.
  *
- * RomM pairs a client's save against the server's on the ROM and the slot it
- * was sent under, never on what the file is called. A save sent under no slot
- * is filed as an archive and paired with nothing — which is what makes this
- * the difference between a save the rest of the ecosystem can see and one only
- * RomMix will ever read back.
+ * RomM pairs a client's save against the server's on the ROM file and the
+ * channel it was sent into, never on what the file is called. A channel is one
+ * playthrough of a game, carrying a label the user can rename; a save sent into
+ * none is filed as an archive and paired with nothing, which is what separates
+ * a save the rest of the ecosystem can see from one only RomMix will ever read
+ * back.
  *
- * This name because RomM's own schema points clients at it, in the
- * `ClientSaveState` field and again in the docstring for `/api/sync/negotiate`,
- * because Grout's guide says its saves go there by default, and because Argosy
- * — the client issue #12 was raised about — has been seen filing its saves
- * under it against a real server. The last of those is the one that settles it:
- * a slot is a convention between programs rather than anything the server
- * validates, the field taking any string with no enum, pattern or length in any
- * document under `schema/`, so nothing but another client's uploads can say
- * what the name really is.
+ * This label because it is the one RomM's own web player and the clients that
+ * grew up on slots already share: a slot upload named `autosave` lands in the
+ * channel of this name, see `AUTOSAVE_SLOT`. A label is a convention between
+ * programs rather than anything the server validates, so nothing but another
+ * client's uploads can say what the name really is.
  *
  * Shared rather than kept beside the upload because both ends need it: the
- * main process decides which file goes up under it, and the Saves tab names
- * the slots that are *not* it.
+ * main process decides which file goes up into it, and the Saves tab names
+ * the channels that are *not* it.
+ */
+export const DEFAULT_CHANNEL = 'default'
+
+/**
+ * What a server that predates channels calls `DEFAULT_CHANNEL`.
+ *
+ * Sent as the slot of an upload there, and met on the saves such a server
+ * lists. RomM treats the two names as one channel, so everything that pairs
+ * saves reads this as the other — see `channelOf`.
  */
 export const AUTOSAVE_SLOT = 'autosave'
 
 /**
- * The slot a save kept as a folder is filed under.
+ * The channel a save kept as a folder is filed under.
  *
  * Not the shared one: what goes up is a zip RomMix builds of a folder, which no
- * other client reads as a save, and the slot everyone reads must not be handed
- * an archive in place of their save data. A separate slot still keeps the
- * history RomM holds for one, so an earlier copy can be gone back to.
+ * other client reads as a save, and the channel everyone reads must not be
+ * handed an archive in place of their save data. A separate channel still keeps
+ * the history RomM holds for one, so an earlier copy can be gone back to.
  */
-export const ROMMIX_SLOT = 'rommix'
+export const ROMMIX_CHANNEL = 'rommix'
 
 /**
  * When a save last changed, on the end that is ahead.

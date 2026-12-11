@@ -85,8 +85,8 @@ const bridge: RomMixBridge = {
     pull: (romId: number) => ipcRenderer.invoke('saves:pull', romId),
     push: (romId: number) => ipcRenderer.invoke('saves:push', romId),
     pushPreview: (romId: number) => ipcRenderer.invoke('saves:pushPreview', romId),
-    pushSelected: (romId: number, paths: string[]) =>
-      ipcRenderer.invoke('saves:pushSelected', romId, paths),
+    pushSelected: (romId: number, paths: string[], keepMine?: boolean) =>
+      ipcRenderer.invoke('saves:pushSelected', romId, paths, keepMine),
     remove: (
       romId: number,
       kind: 'save' | 'state',

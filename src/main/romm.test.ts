@@ -472,6 +472,28 @@ describe('the library', () => {
     assert.deepEqual(await new RommClient(store).heartbeat(), { version: null })
   })
 
+  test('a server keeps saves as channels only when its heartbeat says so', async () => {
+    const { store } = fakeStore()
+    serve(() => json({ SYSTEM: { VERSION: '5.4.0' } }))
+    assert.equal(await new RommClient(store).supportsChannels(), false)
+
+    serve(() => json({ SYSTEM: { VERSION: '5.4.0' }, SAVE_SYNC: {} }))
+    assert.equal(await new RommClient(store).supportsChannels(), false)
+
+    serve(() => json({ SAVE_SYNC: { SNAPSHOT_RETENTION: 10 } }))
+    assert.equal(await new RommClient(store).supportsChannels(), true)
+  })
+
+  test('a heartbeat that fails reads as no channels, and is asked again next time', async () => {
+    const { store } = fakeStore()
+    const client = new RommClient(store)
+    serve(() => new Response('down', { status: 503 }))
+    assert.equal(await client.supportsChannels(), false)
+
+    serve(() => json({ SAVE_SYNC: { SNAPSHOT_RETENTION: 10 } }))
+    assert.equal(await client.supportsChannels(), true)
+  })
+
   test('a server older than this build has a schema for is turned away', async () => {
     const { store } = fakeStore()
     serve(() => json({ SYSTEM: { VERSION: '4.9.0' } }))

@@ -611,6 +611,11 @@ export const en = {
   'saves.pushed_one': '{count} file sent to RomM',
   'saves.pushed_other': '{count} files sent to RomM',
   'saves.nothingSent': 'Nothing was sent',
+  'saves.branched':
+    "Another device saved first, so your save was kept as a branch on RomM and the other device's save is still the current one.",
+  'saves.keepMine': 'Keep mine',
+  'saves.keepMineHint':
+    "Make this device's save the current one on RomM. The other device's save stays in its history.",
   'saves.noAskAgain': 'Saves will be sent without asking',
   'saves.deleted': '{file} deleted {where}',
   // -- what a particular emulator cannot sync, and what it still needs --------

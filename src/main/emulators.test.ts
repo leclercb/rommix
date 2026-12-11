@@ -31,7 +31,11 @@ const env = { ...process.env }
 
 afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true })
-  process.env = { ...env }
+  // Restored in place rather than replaced. A plain object assigned over
+  // `process.env` stops being the process environment, and a spawn that looks
+  // its command up there no longer sees the PATH a test set.
+  for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key]
+  Object.assign(process.env, env)
 })
 
 /** A home directory of its own, with RomMix's own root inside it. */

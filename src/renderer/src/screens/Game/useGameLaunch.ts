@@ -31,6 +31,8 @@ export function useGameLaunch(options: {
   afterSession: () => Promise<void>
   /** Where the session's own saves go when the user asked to see them first. */
   onPendingPush: (preview: SavePushPreview) => void
+  /** The session's push was kept as a branch — see `LaunchResult.branchedSaves`. */
+  onBranched: () => void
 }): {
   busy: boolean
   /** The ways this game can be run, for deciding whether "Run with" is worth showing. */
@@ -45,7 +47,7 @@ export function useGameLaunch(options: {
   setupNotes: string[] | null
   dismissSetup: () => Promise<void>
 } {
-  const { romId, entry, subjectOf, afterSession, onPendingPush } = options
+  const { romId, entry, subjectOf, afterSession, onPendingPush, onBranched } = options
   const { t } = useI18n()
   const { notify, settings, saveSettings } = useApp()
 
@@ -132,6 +134,9 @@ export function useGameLaunch(options: {
         // thing, which is what the user sees if they left this screen while
         // the game was running and the dialog goes up behind them.
         if (result.pendingPush) onPendingPush(result.pendingPush)
+        // The warning above says what happened; the Saves tab is where it is
+        // answered, by "Keep mine" or by a pull.
+        if (result.branchedSaves > 0) onBranched()
       }
     } catch {
       // Reported centrally.
