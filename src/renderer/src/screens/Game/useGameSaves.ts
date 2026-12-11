@@ -47,6 +47,8 @@ export function useGameSaves(
   branched: boolean
   /** Push this device's saves again, on top of the one another device made. */
   keepMine: () => Promise<void>
+  /** Record a branch left by a push this hook did not make — a launch's. */
+  noteBranched: () => void
   deleteAsset: (asset: SaveAsset, scope: SaveDeleteScope) => Promise<void>
   /**
    * The push waiting on an answer — from the button, or handed back by a launch
@@ -348,6 +350,7 @@ export function useGameSaves(
     deleting,
     setDeleting,
     branched,
-    keepMine
+    keepMine,
+    noteBranched: () => setBranched(true)
   }
 }

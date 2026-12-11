@@ -216,7 +216,8 @@ export function GameScreen({
     deleting,
     setDeleting,
     branched,
-    keepMine
+    keepMine,
+    noteBranched
   } = useGameSaves(romId, subjectOf)
 
   const { favourite, toggleFavourite, status, setStatus, chooseStatus } = useGameMarks(
@@ -238,7 +239,8 @@ export function GameScreen({
     entry,
     subjectOf,
     afterSession: reload,
-    onPendingPush: setConfirmingPush
+    onPendingPush: setConfirmingPush,
+    onBranched: noteBranched
   })
   const {
     players,

@@ -44,6 +44,12 @@ export interface LaunchResult {
   uploadedSaves: number
   uploadedStates: number
   /**
+   * Saves RomM kept as a branch after the session, because another device had
+   * pushed first. The other device's save is still the current one, which
+   * is a question for the person and not one the launch can settle.
+   */
+  branchedSaves: number
+  /**
    * What the session wrote, waiting to be confirmed — set only when
    * `confirmSavePush` is on, and null when there is nothing to send.
    *
