@@ -25,11 +25,11 @@ export interface RommHeartbeat {
   SYSTEM?: { VERSION?: string }
   EMULATION?: RommEmulation
   /**
-   * Present on a server that keeps saves as channels. Released servers name
-   * their retention settings here and not a flag, so `SNAPSHOTS` is read where
-   * a server sends it and the settings are what say the feature is there.
+   * `SaveSyncDict`, present on a server that keeps saves as channels. It
+   * carries settings rather than a flag, so its presence is what says the
+   * feature is there.
    */
-  SAVE_SYNC?: { SNAPSHOTS?: boolean; SNAPSHOT_RETENTION?: number }
+  SAVE_SYNC?: { SNAPSHOT_RETENTION: number }
 }
 
 /** `HeartbeatResponse.EMULATION` (`EmulationDict`). */
@@ -288,7 +288,7 @@ export interface RommRomMetadata {
   companies: string[]
   game_modes: string[]
   age_ratings: string[]
-  player_count: string
+  player_count: string | null
   /**
    * When the game came out, in epoch milliseconds — not the seconds IGDB
    * returns, which RomM multiplies on the way into this merged view. See its
@@ -511,10 +511,10 @@ export interface RommSave {
   updated_at: string
 }
 
-/** `SaveShape`: how a save unit travels. */
+/** RomM's SaveShape: how a save unit travels. */
 export type RommSaveShape = 'SINGLE' | 'MULTI' | 'FOLDER'
 
-/** `SaveFormat`: whose layout the bytes are in. */
+/** RomM's SaveFormat: whose layout the bytes are in. */
 export type RommSaveFormat = 'neutral' | 'native'
 
 /** `SnapshotSaveSchema`: the save a snapshot holds. */

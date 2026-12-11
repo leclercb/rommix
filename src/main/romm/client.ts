@@ -1156,11 +1156,7 @@ export class RommClient {
     const asked =
       this.channelSupport ??
       this.json<RommHeartbeat>('/api/heartbeat')
-        .then(
-          (body) =>
-            body.SAVE_SYNC?.SNAPSHOTS === true ||
-            typeof body.SAVE_SYNC?.SNAPSHOT_RETENTION === 'number'
-        )
+        .then((body) => typeof body.SAVE_SYNC?.SNAPSHOT_RETENTION === 'number')
         .catch(() => {
           this.channelSupport = null
           return false

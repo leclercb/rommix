@@ -480,9 +480,6 @@ describe('the library', () => {
     serve(() => json({ SYSTEM: { VERSION: '5.4.0' }, SAVE_SYNC: {} }))
     assert.equal(await new RommClient(store).supportsChannels(), false)
 
-    serve(() => json({ SAVE_SYNC: { SNAPSHOTS: true } }))
-    assert.equal(await new RommClient(store).supportsChannels(), true)
-
     serve(() => json({ SAVE_SYNC: { SNAPSHOT_RETENTION: 10 } }))
     assert.equal(await new RommClient(store).supportsChannels(), true)
   })
@@ -493,7 +490,7 @@ describe('the library', () => {
     serve(() => new Response('down', { status: 503 }))
     assert.equal(await client.supportsChannels(), false)
 
-    serve(() => json({ SAVE_SYNC: { SNAPSHOTS: true } }))
+    serve(() => json({ SAVE_SYNC: { SNAPSHOT_RETENTION: 10 } }))
     assert.equal(await client.supportsChannels(), true)
   })
 
