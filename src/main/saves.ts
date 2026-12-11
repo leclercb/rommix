@@ -529,7 +529,7 @@ export class SaveSync {
         // Emulators name the save after the ROM file, sometimes with a suffix.
         //
         // A state's suffix is not an extension: `Game.state1` is the ROM's own
-        // name with the channel appended, so taking an extension off afterwards
+        // name with the slot appended, so taking an extension off afterwards
         // eats into any name that has a dot in it — `Super Mario Bros. 3
         // (USA).state1` becomes `Super Mario Bros`, which matches no game, and
         // the state is invisible to every direction of the sync. A battery save

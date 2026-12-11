@@ -622,7 +622,7 @@ export const de: Catalog = {
   'saves.pushed_other': '{count} Dateien an RomM gesendet',
   'saves.nothingSent': 'Es wurde nichts gesendet',
   'saves.branched':
-    'Ein anderes Gerät hat zuerst gespeichert, daher wurde dein Spielstand auf RomM als Zweig abgelegt und der des anderen Geräts bleibt aktuell.',
+    'Ein anderes Gerät hat zuerst gespeichert, daher wurde Ihr Spielstand auf RomM als Zweig abgelegt und der des anderen Geräts bleibt aktuell.',
   'saves.keepMine': 'Meinen behalten',
   'saves.keepMineHint':
     'Macht den Spielstand dieses Geräts auf RomM zum aktuellen. Der des anderen Geräts bleibt im Verlauf.',
