@@ -63,6 +63,7 @@ import {
   pairsOnChannel,
   channelOf,
   inChannels,
+  type ChannelledSave,
   normalChannel,
   channelToSend,
   stateNameOf
@@ -880,7 +881,7 @@ export class SaveSync {
    * Every reader of the list goes through here, so the listing, the push
    * preview and the pull pair against the same copies — see `inChannels`.
    */
-  private async remoteSaves(romId: number): Promise<RommSave[]> {
+  private async remoteSaves(romId: number): Promise<ChannelledSave[]> {
     const saves = await this.client.saves(romId)
     if (!(await this.client.supportsChannels())) return saves
     const rom = await this.client.rom(romId)
@@ -1440,11 +1441,11 @@ export class SaveSync {
    * where they belong and the worst a missed hold costs is a push that reads as
    * made from an older save, which the server keeps as a branch.
    */
-  private async hold(item: RommSave | RommState): Promise<void> {
-    if (!('snapshot_id' in item) || item.snapshot_id === undefined) return
-    await this.client.holdSnapshot(item.snapshot_id).catch((cause) => {
+  private async hold(item: ChannelledSave | RommState): Promise<void> {
+    if (!('snapshotId' in item) || item.snapshotId === undefined) return
+    await this.client.holdSnapshot(item.snapshotId).catch((cause) => {
       log.warn('saves', 'could not tell the server which snapshot this device holds', {
-        snapshotId: item.snapshot_id,
+        snapshotId: item.snapshotId,
         cause: String(cause)
       })
     })
@@ -1661,7 +1662,7 @@ export class SaveSync {
         // holding the current over it would let the next push land on top of
         // the other device's save without anyone having chosen to.
         if (
-          'snapshot_id' in item &&
+          'snapshotId' in item &&
           match &&
           !match.isDirectory &&
           (await sameContent(match.path, contentHashOf(item)))

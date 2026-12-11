@@ -90,6 +90,24 @@ export function normalChannel(label: string): string {
 }
 
 /**
+ * A save as `inChannels` hands it on: RomM's row, with what its channel says
+ * about it where it stands for the channel's current.
+ */
+export interface ChannelledSave extends RommSave {
+  /**
+   * The snapshot the channel's current is. What a device tells the server it
+   * holds, so it is the id a pull holds and not this row's own.
+   */
+  snapshotId?: number
+  /**
+   * The ids of this user's devices playing from that snapshot, set with
+   * `snapshotId`. Present and empty is a snapshot no device here holds, which
+   * is not the same as a row that is not a snapshot's at all.
+   */
+  heldBy?: string[]
+}
+
+/**
  * The saves as the channels hold them: one per channel, its current.
  *
  * Every snapshot a channel ever kept is a save row of its own, so the list as
@@ -108,7 +126,7 @@ export function normalChannel(label: string): string {
 export function inChannels(
   saves: readonly RommSave[],
   channels: readonly RommChannel[]
-): RommSave[] {
+): ChannelledSave[] {
   const currentOf = new Map<number, { label: string; snapshotId: number; heldBy: string[] }>()
   const withCurrent = new Set<string>()
   for (const channel of channels) {
@@ -121,15 +139,15 @@ export function inChannels(
     withCurrent.add(channel.id)
   }
 
-  const kept: RommSave[] = []
+  const kept: ChannelledSave[] = []
   for (const save of saves) {
     const current = currentOf.get(save.id)
     if (current !== undefined) {
       kept.push({
         ...save,
         slot: current.label,
-        snapshot_id: current.snapshotId,
-        held_by: current.heldBy
+        snapshotId: current.snapshotId,
+        heldBy: current.heldBy
       })
     } else if (!save.channel_id || !withCurrent.has(save.channel_id)) kept.push(save)
   }
@@ -189,11 +207,11 @@ export function isFolderArchive(item: RommSave | RommState): boolean {
  * snapshot's and there is only the origin to go on.
  */
 export function heldByThisDevice(
-  item: RommSave | RommState,
+  item: ChannelledSave | RommState,
   thisDevice: ReadonlySet<string>
 ): boolean | null {
-  if (!('held_by' in item) || item.held_by === undefined) return null
-  return item.held_by.some((id) => thisDevice.has(id))
+  if (!('heldBy' in item) || item.heldBy === undefined) return null
+  return item.heldBy.some((id) => thisDevice.has(id))
 }
 
 /**
