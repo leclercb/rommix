@@ -361,9 +361,15 @@ const PLAY_SESSIONS = new Map<number, number[]>()
  * viewer's walk from one to the next has somewhere to go. */
 const SHOTS_PER_ROM = 3
 
-/** And where its manual lives, which RomM serves as a PDF beside the artwork. */
+/**
+ * And where its manual lives, which RomM serves as a PDF beside the artwork.
+ *
+ * Relative to the resources folder, as RomM sends `path_manual`: unlike a
+ * cover's path, it arrives without the folder in front — see `manualPath` in
+ * `src/shared/rommassets.ts`.
+ */
 function manualPath(romId: number): string {
-  return `/assets/romm/resources/roms/${romId}/manual/manual.pdf`
+  return `roms/${romId}/manual/manual.pdf`
 }
 
 /** How many pages that manual has. More than one, for the same reason. */

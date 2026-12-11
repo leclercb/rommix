@@ -3,6 +3,7 @@ import { after, before, describe, test } from 'node:test'
 import { DATE_FORMATS, dateFormatters } from '@shared/i18n/dates.ts'
 import { en } from '@shared/i18n/en.ts'
 import { fr } from '@shared/i18n/fr.ts'
+import { manualPath } from '@shared/rommassets.ts'
 import { atHome, POLL_MS, SETTLE_TIMEOUT_MS, type App } from './driver.ts'
 import { startScenario, type Scenario } from './harness.ts'
 import type { FakeRomm } from './server.ts'
@@ -1243,8 +1244,9 @@ describe('how long a game has taken', () => {
  * for the half of this that only a person looking at a screenshot can judge.
  */
 describe('reading the manual of a game', () => {
-  /** The manual RomM holds for the game these scenarios open. */
-  const manual = (): string => server.roms.find((one) => one.id === 2)?.path_manual ?? ''
+  /** The asset path of the manual RomM holds for the game these scenarios open. */
+  const manual = (): string =>
+    manualPath(server.roms.find((one) => one.id === 2)?.path_manual ?? null) ?? ''
 
   /** Whether the server has been asked for a path yet, given a moment to be. */
   const asked = async (path: string): Promise<boolean> => {

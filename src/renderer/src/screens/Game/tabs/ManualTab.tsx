@@ -1,4 +1,5 @@
 import { type JSX, useState } from 'react'
+import { manualPath } from '@shared/rommassets'
 import type { RommRom } from '@shared/types'
 import { FocusButton } from '../../../components'
 import { Icon } from '../../../icons'
@@ -23,7 +24,7 @@ export function ManualTab({ rom }: { rom: RommRom }): JSX.Element {
   const { t } = useI18n()
   const { offline } = useApp()
   const [reading, setReading] = useState(false)
-  const url = window.rommix.system.assetUrl(rom.path_manual)
+  const url = window.rommix.system.assetUrl(manualPath(rom.path_manual))
 
   if (!url) return <div className="empty">{t('manual.missing')}</div>
 
