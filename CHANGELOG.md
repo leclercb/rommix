@@ -4,6 +4,18 @@ Newest first. `npm run release` adds the entry for a version, falling back to th
 commit subjects and ids since the previous tag — so write the section by hand
 before releasing if you want prose instead. See [Releasing](README.md#releasing).
 
+## 0.28.0 — 2026-12-18
+
+- chore: update dependencies and the release action (f4601c7)
+- fix: open the manual from under the resources folder (611cfee)
+- test(unit): restore the environment in place after each emulator test (d698df4)
+- fix: address the German save branch notice formally (d810a8a)
+- refactor: keep channel state out of the RomM save type (35c69e5)
+- fix: warn when a launch push is kept as a branch (a87c317)
+- feat: support RomM 5.5.2 (d844aef)
+- fix: hold a snapshot only when the bytes match (80fa081)
+- feat: sync saves through RomM channels (36f1363)
+
 ## 0.27.0 — 2026-12-06
 
 - chore: update the dependencies (a24aab2)
