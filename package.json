@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/yauzl": "^3.4.0",
     "@vitejs/plugin-react": "^6.3.1",
@@ -51,13 +51,13 @@
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
-    "oxlint": "^1.97.0",
-    "prettier": "^3.10.2",
+    "oxlint": "^1.98.0",
+    "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "release-it": "^21.2.0",
+    "release-it": "^21.3.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   },
   "allowScripts": {
     "esbuild@0.28.2": true
