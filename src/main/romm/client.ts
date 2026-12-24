@@ -144,6 +144,21 @@ const PLAY_SESSION_PAGES = 20
  */
 const REQUEST_TIMEOUT_MS = 30_000
 
+/**
+ * The signal a request is sent with: the caller's, the deadline, or both.
+ *
+ * Either one stopping the request stops it. A `timeoutMs` of `null` leaves the
+ * caller's signal alone. See `REQUEST_TIMEOUT_MS`.
+ */
+function withDeadline(
+  signal: AbortSignal | null | undefined,
+  timeoutMs: number | null
+): { signal?: AbortSignal } {
+  if (timeoutMs === null) return signal ? { signal } : {}
+  const deadline = AbortSignal.timeout(timeoutMs)
+  return { signal: signal ? AbortSignal.any([signal, deadline]) : deadline }
+}
+
 /** Strip trailing slashes so we can concatenate paths safely. */
 export function normaliseBaseUrl(input: string): string {
   let url = input.trim()
@@ -193,6 +208,12 @@ export class RommClient {
    * within one polling interval. See `ConnectionWatch.observed`.
    */
   private reachability: ((reachable: boolean, reason?: string) => void) | null = null
+
+  /**
+   * The platform counts being asked for, so the next search can stop them.
+   * See `romCounts`.
+   */
+  private countsRun: AbortController | null = null
 
   constructor(private readonly store: Store) {
     this.registry = new DeviceRegistry(store, (path, init) => this.json(path, init))
@@ -280,8 +301,11 @@ export class RommClient {
           // covers the body as well as the reply, which is why the endpoints
           // that carry bytes rather than an answer turn it off. See
           // `REQUEST_TIMEOUT_MS`.
-          ...(timeoutMs === null ? {} : { signal: AbortSignal.timeout(timeoutMs) }),
+          //
+          // Set after `init`, so a caller's own signal joins the deadline
+          // rather than replacing it.
           ...init,
+          ...withDeadline(init.signal, timeoutMs),
           headers: { Accept: 'application/json', ...auth(), ...(init.headers ?? {}) }
         })
         // Any status at all: a 404 is the server, present and answering.
@@ -785,7 +809,7 @@ export class RommClient {
     return (await res.json()) as RommCollection
   }
 
-  roms(query: RomQuery = {}): Promise<RommRomPage> {
+  roms(query: RomQuery = {}, signal?: AbortSignal): Promise<RommRomPage> {
     const params = new URLSearchParams()
     if (query.search_term) params.set('search_term', query.search_term)
     for (const id of query.platform_ids ?? []) params.append('platform_ids', String(id))
@@ -806,7 +830,7 @@ export class RommClient {
     // disk — so every such game looks un-downloaded however many times the
     // library is reconciled.
     params.set('with_files', 'true')
-    return this.json<RommRomPage>(`/api/roms?${params.toString()}`)
+    return this.json<RommRomPage>(`/api/roms?${params.toString()}`, signal ? { signal } : {})
   }
 
   /**
@@ -817,12 +841,23 @@ export class RommClient {
    * `total` of a page asked for a single row. A platform the server did not
    * count — see `RommRomPage.total` — is left out rather than reported as
    * none, and the chip falls back to the count the platform carries itself.
+   *
+   * Each call overtakes the one before it: that run takes no further platform
+   * off its queue, and the queries it has out are aborted. A search typed with
+   * pauses asks again for every term it passes through, and on a large library
+   * the runs left going would otherwise pile up on the server until even the
+   * current one times out. The overtaken call resolves with what it had, which
+   * nobody is waiting for any more — a rejection would reach the renderer as an
+   * error. See `countsRun`.
    */
   async romCounts(platformIds: number[], searchTerm: string): Promise<Record<number, number>> {
+    this.countsRun?.abort()
+    const run = new AbortController()
+    this.countsRun = run
     const queue = [...platformIds]
     const counts: Record<number, number> = {}
     const ask = async (): Promise<void> => {
-      for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+      for (let id = queue.shift(); id !== undefined && !run.signal.aborted; id = queue.shift()) {
         // Grouped, because the grid this number is a promise about is grouped:
         // a chip offering two where pressing it draws one tile is a chip that
         // has been read as a filter that lost something.
@@ -832,12 +867,16 @@ export class RommClient {
         // would instead lose every count — and `ipc/handler.ts` reports it to
         // the renderer whatever the caller does with it, so a shelf of chips
         // would raise a toast per keystroke over one platform that 500s.
-        const page = await this.roms({
-          search_term: searchTerm,
-          platform_ids: [id],
-          group_by_meta_id: true,
-          limit: 1
-        }).catch((cause: unknown) => {
+        const page = await this.roms(
+          {
+            search_term: searchTerm,
+            platform_ids: [id],
+            group_by_meta_id: true,
+            limit: 1
+          },
+          run.signal
+        ).catch((cause: unknown) => {
+          if (run.signal.aborted) return null
           log.warn('romm', 'a platform would not be counted', {
             platformId: id,
             reason: cause instanceof Error ? cause.message : String(cause)
@@ -848,6 +887,7 @@ export class RommClient {
       }
     }
     await Promise.all(Array.from({ length: Math.min(COUNTS_AT_ONCE, queue.length) }, ask))
+    if (this.countsRun === run) this.countsRun = null
     return counts
   }
 

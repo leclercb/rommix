@@ -1583,6 +1583,44 @@ describe('the queries a listing is built from', () => {
     assert.deepEqual(await new RommClient(store).romCounts([3], 'sonic'), {})
   })
 
+  test('and the next search stops the counts the last one still had going', async () => {
+    const { store } = fakeStore()
+    // A server that answers only the second term, and holds the first until
+    // whoever asked gives up on it.
+    const sent: Sent[] = []
+    globalThis.fetch = ((input: string, init: RequestInit = {}) => {
+      const signal = init.signal ?? null
+      sent.push({ url: String(input), method: 'GET', headers: new Headers(), body: null, signal })
+      if (new URL(String(input)).searchParams.get('search_term') === 'sonic 2') {
+        return Promise.resolve(json({ items: [], total: 1, limit: 1, offset: 0 }))
+      }
+      return new Promise((_, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason))
+      })
+    }) as typeof globalThis.fetch
+    const client = new RommClient(store)
+    const reachable: boolean[] = []
+    client.observeReachability((answered) => reachable.push(answered))
+    // More platforms than are asked for at once, so the first run has a queue
+    // left to abandon.
+    const platforms = Array.from({ length: 20 }, (_, index) => index + 1)
+
+    const first = client.romCounts(platforms, 'sonic')
+    const second = await client.romCounts([1], 'sonic 2')
+
+    assert.deepEqual(second, { 1: 1 })
+    // Before waiting on the first run, which a run left going never ends.
+    const firstTerm = sent.filter(
+      (one) => new URL(one.url).searchParams.get('search_term') === 'sonic'
+    )
+    assert.ok(firstTerm.every((one) => one.signal?.aborted))
+    assert.deepEqual(await first, {})
+    assert.ok(firstTerm.length < platforms.length)
+    // Overtaken is not unreachable: offline mode would hide a library that is
+    // answering.
+    assert.equal(reachable.includes(false), false)
+  })
+
   test('one game, and an asset path that is answered whether or not it is rooted', async () => {
     const { store } = fakeStore()
     const sent = serve(() => json({ id: 5 }))
