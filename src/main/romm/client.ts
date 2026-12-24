@@ -147,16 +147,34 @@ const REQUEST_TIMEOUT_MS = 30_000
 /**
  * The signal a request is sent with: the caller's, the deadline, or both.
  *
- * Either one stopping the request stops it. A `timeoutMs` of `null` leaves the
- * caller's signal alone. See `REQUEST_TIMEOUT_MS`.
+ * Either one stopping the request stops it. No deadline leaves the caller's
+ * signal alone. See `REQUEST_TIMEOUT_MS`.
  */
 function withDeadline(
   signal: AbortSignal | null | undefined,
-  timeoutMs: number | null
+  deadline: AbortSignal | null
 ): { signal?: AbortSignal } {
-  if (timeoutMs === null) return signal ? { signal } : {}
-  const deadline = AbortSignal.timeout(timeoutMs)
+  if (!deadline) return signal ? { signal } : {}
   return { signal: signal ? AbortSignal.any([signal, deadline]) : deadline }
+}
+
+/** How one request is sent. See `RommClient.request`. */
+interface RequestOptions {
+  /** A server other than the configured one, being signed in to or paired. */
+  baseUrl?: string
+  retryOn401?: boolean
+  /** `null` for the calls that carry bytes. See `REQUEST_TIMEOUT_MS`. */
+  timeoutMs?: number | null
+  /**
+   * Whether running out of time is reported as the server out of reach.
+   *
+   * By default it is, since a server that accepts the connection and never
+   * answers is as unusable as one that is not there. `false` is for a query
+   * the interface can do without, whose deadline says more about how much it
+   * asked than about whether the server is up. A refused connection or a name
+   * that did not resolve is reported either way.
+   */
+  deadlineIsOutage?: boolean
 }
 
 /** Strip trailing slashes so we can concatenate paths safely. */
@@ -259,7 +277,7 @@ export class RommClient {
   private async request(
     path: string,
     init: RequestInit = {},
-    opts: { baseUrl?: string; retryOn401?: boolean; timeoutMs?: number | null } = {}
+    opts: RequestOptions = {}
   ): Promise<Response> {
     const base = opts.baseUrl ?? this.baseUrl
     const retryOn401 = opts.retryOn401 ?? true
@@ -290,6 +308,7 @@ export class RommClient {
      * offline mode rather than hand it the runtime's own wording.
      */
     const attempt = async (): Promise<Response> => {
+      const deadline = timeoutMs === null ? null : AbortSignal.timeout(timeoutMs)
       try {
         // Read per attempt, so the toggle on the sign-in form applies to the
         // very next try. See `Settings.acceptSelfSigned`.
@@ -305,7 +324,7 @@ export class RommClient {
           // Set after `init`, so a caller's own signal joins the deadline
           // rather than replacing it.
           ...init,
-          ...withDeadline(init.signal, timeoutMs),
+          ...withDeadline(init.signal, deadline),
           headers: { Accept: 'application/json', ...auth(), ...(init.headers ?? {}) }
         })
         // Any status at all: a 404 is the server, present and answering.
@@ -330,7 +349,10 @@ export class RommClient {
               : t('error.untrustedCertificate', { url: base, reason })
           )
         }
-        this.report(base, false, reason)
+        // See `RequestOptions.deadlineIsOutage`.
+        if (!deadline?.aborted || opts.deadlineIsOutage !== false) {
+          this.report(base, false, reason)
+        }
         throw new UnreachableError(t('error.cannotReach', { url: base, reason }))
       }
     }
@@ -353,8 +375,8 @@ export class RommClient {
     return res
   }
 
-  private async json<T>(path: string, init?: RequestInit): Promise<T> {
-    const res = await this.request(path, init)
+  private async json<T>(path: string, init?: RequestInit, opts?: RequestOptions): Promise<T> {
+    const res = await this.request(path, init, opts)
     if (!res.ok) throw await this.toError(res)
     return (await res.json()) as T
   }
@@ -809,7 +831,10 @@ export class RommClient {
     return (await res.json()) as RommCollection
   }
 
-  roms(query: RomQuery = {}, signal?: AbortSignal): Promise<RommRomPage> {
+  roms(
+    query: RomQuery = {},
+    send: { signal?: AbortSignal; deadlineIsOutage?: boolean } = {}
+  ): Promise<RommRomPage> {
     const params = new URLSearchParams()
     if (query.search_term) params.set('search_term', query.search_term)
     for (const id of query.platform_ids ?? []) params.append('platform_ids', String(id))
@@ -830,7 +855,11 @@ export class RommClient {
     // disk — so every such game looks un-downloaded however many times the
     // library is reconciled.
     params.set('with_files', 'true')
-    return this.json<RommRomPage>(`/api/roms?${params.toString()}`, signal ? { signal } : {})
+    return this.json<RommRomPage>(
+      `/api/roms?${params.toString()}`,
+      send.signal ? { signal: send.signal } : {},
+      { deadlineIsOutage: send.deadlineIsOutage }
+    )
   }
 
   /**
@@ -849,6 +878,12 @@ export class RommClient {
    * current one times out. The overtaken call resolves with what it had, which
    * nobody is waiting for any more — a rejection would reach the renderer as an
    * error. See `countsRun`.
+   *
+   * A count that runs out of time is not taken as the server gone. The counts
+   * are the queries the library screen makes the most of and needs the least,
+   * so a busy server misses their deadline first. A server that has
+   * really gone fails the grid's own request just as quickly, and the check
+   * on the connection besides.
    */
   async romCounts(platformIds: number[], searchTerm: string): Promise<Record<number, number>> {
     this.countsRun?.abort()
@@ -874,7 +909,7 @@ export class RommClient {
             group_by_meta_id: true,
             limit: 1
           },
-          run.signal
+          { signal: run.signal, deadlineIsOutage: false }
         ).catch((cause: unknown) => {
           if (run.signal.aborted) return null
           log.warn('romm', 'a platform would not be counted', {

@@ -2238,6 +2238,30 @@ describe('what may take as long as it takes', () => {
     assert.ok(sent[0].signal instanceof AbortSignal)
   })
 
+  test('a platform count out of time is not the server gone, but the grid is', async (t) => {
+    const { store } = fakeStore()
+    // The deadline already passed, so nothing waits one out: a request handed
+    // it fails the way one the server never answered does.
+    const timeout = AbortSignal.timeout
+    AbortSignal.timeout = () => AbortSignal.abort(new DOMException('timed out', 'TimeoutError'))
+    t.after(() => {
+      AbortSignal.timeout = timeout
+    })
+    globalThis.fetch = ((_input: string, init: RequestInit = {}) =>
+      Promise.reject(init.signal?.reason)) as typeof globalThis.fetch
+    const client = new RommClient(store)
+    const reachable: boolean[] = []
+    client.observeReachability((answered) => reachable.push(answered))
+
+    // The counts are the queries a busy server misses first, and the screen
+    // does without them.
+    assert.deepEqual(await client.romCounts([3, 4], 'sonic'), {})
+    assert.deepEqual(reachable, [])
+
+    await assert.rejects(client.roms({ search_term: 'sonic' }), UnreachableError)
+    assert.deepEqual(reachable, [false])
+  })
+
   test('the calls that carry bytes are given none', async () => {
     const { store } = fakeStore()
     const dir = scratch()
