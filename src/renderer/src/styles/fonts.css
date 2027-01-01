@@ -9,7 +9,7 @@
  * has no network to fetch one from.
  *
  * The Latin subset of each, as Google Fonts serves them under that name: it
- * carries the accents the four languages RomMix speaks are written with, and a
+ * carries the accents the five languages RomMix speaks are written with, and a
  * character outside it — a game's title in Japanese — falls through to the next
  * face in the stack rather than to nothing.
  *
@@ -52,7 +52,7 @@
 /*
  * VT323, a terminal's face, for the dark pixel theme.
  *
- * Narrow, which is what makes it usable here: the labels are long in four
+ * Narrow, which is what makes it usable here: the labels are long in five
  * languages, and a square face with a glyph per cell wraps "Nintendo
  * Entertainment System" twice on a television. Its digits are the other reason
  * — a library is dates, sizes and version numbers, and the pixel faces with a

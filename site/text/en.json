@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "The landing page in English, and the file the other three are checked against.",
+    "The landing page in English, and the file the other four are checked against.",
     "",
     "Values are HTML: they carry the links, <code> and emphasis that belong to the",
     "sentence, because where a link falls inside a sentence is the sentence's",
@@ -59,7 +59,7 @@
   "features.preflight": "A pre-flight check that finds problems before you play",
   "features.signin": "Sign in by scanning a code with your phone",
   "features.controller": "Controller-driven and fullscreen, desk to television",
-  "features.languages": "English, French, German and Spanish",
+  "features.languages": "English, French, German, Spanish and Portuguese",
   "features.updates": "Updates itself",
 
   "emulators.title": "Supported emulators",

@@ -12,6 +12,7 @@ import { de } from './de.ts'
 import { en } from './en.ts'
 import { es } from './es.ts'
 import { fr } from './fr.ts'
+import { pt } from './pt.ts'
 import type { Catalog } from './catalog.ts'
 
 /**
@@ -30,7 +31,7 @@ import type { Catalog } from './catalog.ts'
  * stale.
  */
 
-const CATALOGUES: Record<string, Catalog> = { fr, de, es }
+const CATALOGUES: Record<string, Catalog> = { fr, de, es, pt }
 
 /** Every `{placeholder}` in a phrase, in no particular order. */
 function placeholders(phrase: string): Set<string> {
@@ -85,11 +86,12 @@ test('no phrase is left in English by accident', () => {
 })
 
 test('the plural form follows the language rather than a comparison with one', () => {
-  // French keeps the singular for zero; German and Spanish do not. Anything
-  // written as `count === 1 ? … : …` is wrong in one of these three.
+  // French and Portuguese keep the singular for zero; German and Spanish do
+  // not. Anything written as `count === 1 ? … : …` is wrong in one of these.
   assert.equal(createI18n('fr').t('library.count', { count: 0 }), '0 jeu')
   assert.equal(createI18n('de').t('library.count', { count: 0 }), '0 Spiele')
   assert.equal(createI18n('es').t('library.count', { count: 1 }), '1 juego')
+  assert.equal(createI18n('pt').t('library.count', { count: 0 }), '0 jogo')
   assert.equal(createI18n('en').t('library.count', { count: 2 }), '2 games')
 })
 
@@ -195,12 +197,13 @@ test('an unknown language tag falls back to English', () => {
   // treating fr-CA as unknown would put a French desktop into English.
   assert.equal(resolveLocale('fr-CA'), 'fr')
   assert.equal(resolveLocale('de_AT'), 'de')
+  assert.equal(resolveLocale('pt-BR'), 'pt')
 })
 
 test('a stored choice wins over the machine, and auto defers to it', () => {
   assert.equal(localeFor('es', 'de-DE'), 'es')
   assert.equal(localeFor('auto', 'de-DE'), 'de')
-  assert.equal(localeFor(null, 'pt-BR'), 'en')
+  assert.equal(localeFor(null, 'is-IS'), 'en')
 })
 
 test('a phrase a descriptor names is read in the language asked for', () => {

@@ -31,7 +31,7 @@ npx vite build --config vite.web.config.ts
 echo "==> Rendering the landing page"
 mkdir -p "$OUT"
 
-# The pictures of the interface, shared by all four languages — `{{root}}` puts
+# The pictures of the interface, shared by all five languages — `{{root}}` puts
 # every page's link to them at the top of the site. Taken by
 # `npm run screenshots`, and committed, so building the site needs no display.
 #

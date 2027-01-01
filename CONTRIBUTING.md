@@ -105,8 +105,8 @@ worth being able to see.
 | Teach a new ROM format  | `src/config/romfiles.ts`                           |
 | Add an emulator         | a folder under `src/config/emulators/` — see below |
 | Add a theme             | a file under `src/renderer/src/styles/themes/`     |
-| Change what RomMix says | `src/shared/i18n/en.ts`, then the other three      |
-| Change the landing page | `site/text/en.json`, then the other three          |
+| Change what RomMix says | `src/shared/i18n/en.ts`, then the other four       |
+| Change the landing page | `site/text/en.json`, then the other four           |
 
 **No code outside `src/config/` names an emulator.** That is a rule, not a
 tendency: `src/main/emulators.ts` probes whatever the registry declares, and the
@@ -116,15 +116,15 @@ two prose lists that do name them — the table in the README and the one in
 ### Wording
 
 Nothing user-facing is written where it is drawn. Every phrase lives in
-`src/shared/i18n/`, English first — `fr.ts`, `de.ts` and `es.ts` are declared as
-`Catalog`, so adding a key to English and forgetting one of them does not
-compile. `npm test` checks the parts the types cannot: that each language
+`src/shared/i18n/`, English first — `fr.ts`, `de.ts`, `es.ts` and `pt.ts` are
+declared as `Catalog`, so adding a key to English and forgetting one of them
+does not compile. `npm test` checks the parts the types cannot: that each language
 substitutes the same `{placeholders}`, and that a plural set has all its forms.
 
 Two of these are checked by `npm test` rather than by review: no error in
 `src/main` may be thrown with a written-out message, and no text may sit loose
 in the renderer's markup. Log lines are exempt on purpose — the log is what gets
-attached to a bug report, and one in four languages is one nobody can triage.
+attached to a bug report, and one in five languages is one nobody can triage.
 
 Counts go through `t('key', { count })` with `_one` / `_other` entries, never
 `count === 1 ? … : …` — French keeps the singular at zero and German does not.
