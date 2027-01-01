@@ -1,7 +1,7 @@
 /**
  * The languages RomMix is drawn in, and how one of them is picked.
  *
- * Four, because that is what there are complete catalogues for — every string
+ * Five, because that is what there are complete catalogues for — every string
  * in `en.ts` exists in each of the others, which is enforced by the type rather
  * than by a script: a catalogue is declared as `Catalog`, so a key added to
  * English and forgotten anywhere else fails the typecheck.
@@ -10,7 +10,7 @@
  * it, and it is what `Settings.language` is typed against.
  */
 
-export const LOCALES = ['en', 'fr', 'de', 'es'] as const
+export const LOCALES = ['en', 'fr', 'de', 'es', 'pt'] as const
 
 export type Locale = (typeof LOCALES)[number]
 
@@ -35,7 +35,8 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   en: 'English',
   fr: 'Français',
   de: 'Deutsch',
-  es: 'Español'
+  es: 'Español',
+  pt: 'Português'
 }
 
 /** One shape of a flag: a filled band, or a stroked bar of a cross. */
@@ -61,9 +62,10 @@ export const FLAG_VIEWBOX = '0 0 24 18'
  * A flag per language, for the row in Settings and the site's language menu.
  *
  * A language is not a country and these are approximations: English is spoken
- * in more places than the United Kingdom, and Spanish in more than Spain. They
- * are here because a flag is picked out of a row of five faster than a word is,
- * and the word is next to it either way.
+ * in more places than the United Kingdom, and Spanish in more than Spain.
+ * Portuguese has Brazil's because the catalogue is written in Brazilian
+ * Portuguese. They are here because a flag is picked out of a row faster than a
+ * word is, and the word is next to it either way.
  *
  * Drawn rather than typed as emoji. Having a glyph for the emoji
  * is not the same as drawing a flag: Noto Emoji — the *monochrome* one — ligates
@@ -106,6 +108,12 @@ export const LANGUAGE_FLAGS: Record<Locale, readonly FlagShape[]> = {
     // The middle band is half the height, which is what makes it Spain's rather
     // than any other red-and-yellow tricolour.
     { d: 'M0 4.5h24v9H0z', fill: '#f1bf00' }
+  ],
+  pt: [
+    { d: 'M0 0h24v18H0z', fill: '#009c3b' },
+    { d: 'M12 2l10 7-10 7L2 9z', fill: '#ffdf00' },
+    // The band and its motto are left off: at this size they are a smear.
+    { d: 'M12 5a4 4 0 1 0 0 8 4 4 0 1 0 0-8z', fill: '#002776' }
   ]
 }
 

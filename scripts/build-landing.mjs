@@ -4,7 +4,7 @@
  * `site/index.html` is a template: one copy of the layout, the stylesheet and
  * the drawing of the app, with `{{key}}` where the prose goes. This fills those
  * in from `site/text/<lang>.json` and writes English to the root and the rest
- * into `fr/`, `de/` and `es/` beside it — so a reader lands on `/fr/`, and
+ * into `fr/`, `de/`, `es/` and `pt/` beside it — so a reader lands on `/fr/`, and
  * every asset and link still points at the one copy under the root.
  *
  * Two sources of text, and the distinction is the point:

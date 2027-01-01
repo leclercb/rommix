@@ -62,7 +62,7 @@ Demo: https://leclercb.github.io/rommix/demo/
 - 📱 Sign in by scanning a code with your phone
 - 🎮 Controller-driven and fullscreen, desk to television
 - 🩺 A pre-flight check that names what is wrong before a launch fails
-- 🌍 English, French, German and Spanish
+- 🌍 English, French, German, Spanish and Portuguese
 - 🔄 It updates itself
 
 ---
@@ -545,7 +545,7 @@ or a BIOS requirement, is a change in `src/config/` and nowhere else.
 [Pages](.github/workflows/pages.yml) publishes. The landing page is a template,
 [site/index.html](site/index.html), rendered once per language from
 [site/text/](site/text) by [scripts/build-landing.mjs](scripts/build-landing.mjs):
-English at the root, French, German and Spanish in folders beside it.
+English at the root, French, German, Spanish and Portuguese in folders beside it.
 
 `npm run screenshots` builds that demo and photographs it, writing the pictures
 in [site/img/](site/img) — the ones the landing page and this README use. Run it

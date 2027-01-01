@@ -3,6 +3,7 @@ import { de } from './de.ts'
 import { en } from './en.ts'
 import { es } from './es.ts'
 import { fr } from './fr.ts'
+import { pt } from './pt.ts'
 import { DEFAULT_DATE_FORMAT, dateFormatters, type DateFormat } from './dates.ts'
 import type { Locale } from './locales.ts'
 
@@ -87,7 +88,7 @@ export function localize(text: Text | null | undefined, i18n: I18n): string | nu
   return typeof text === 'string' ? i18n.t(text) : i18n.t(text.key, text.params)
 }
 
-const CATALOGS: Record<Locale, Catalog> = { en, fr, de, es }
+const CATALOGS: Record<Locale, Catalog> = { en, fr, de, es, pt }
 
 /**
  * The catalogue, the plural rules and the number and date formats for one
@@ -188,7 +189,7 @@ export function createI18n(locale: Locale, dateFormat: DateFormat = DEFAULT_DATE
     formatDuration(seconds) {
       if (!seconds || seconds < 0) return null
       // The unit styles rather than a phrase per language: Intl already knows
-      // what an hour is called in each of the four, and in the plural forms
+      // what an hour is called in each of them, and in the plural forms
       // that a catalogue entry would have to carry by hand.
       return seconds < 3600
         ? minutes.format(Math.max(1, Math.round(seconds / 60)))

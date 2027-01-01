@@ -15,7 +15,7 @@ import { join } from 'node:path'
  * Deliberately *not* checked, because they are not translated on purpose:
  *
  *  - `log.*` in the main process. The log is what gets attached to a bug
- *    report, and one written in four languages is one nobody can triage. It is
+ *    report, and one written in five languages is one nobody can triage. It is
  *    written for whoever reads `app.log`, which is not the player.
  *  - the demo's stub library in `src/renderer/src/dev/library.ts`. That is
  *    RomM's own metadata standing in for a server response — game summaries,

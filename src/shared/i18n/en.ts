@@ -2,8 +2,8 @@
  * Everything RomMix says, in English.
  *
  * The catalogue every other language is typed against: `Catalog` is `typeof en`
- * and `fr.ts`, `de.ts` and `es.ts` are declared as one, so a phrase added here
- * and forgotten there does not compile.
+ * and `fr.ts`, `de.ts`, `es.ts` and `pt.ts` are declared as one, so a phrase
+ * added here and forgotten there does not compile.
  *
  * Keys are grouped by where they are read rather than by what they say, because
  * that is how they are looked up — someone changing the Downloads screen wants
